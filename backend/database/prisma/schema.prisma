@@ -1,0 +1,216 @@
+// ResiGest - schéma Prisma (13 tables) - section 5.2 du dossier de conception L2
+// Prisma 7 : l'URL de connexion est déclarée dans prisma7.config.ts et le client
+// généré dans ../generated/prisma utilise @prisma/adapter-pg.
+// Les CHECK, l'index partiel et le trigger sont dans la migration SQL (SQL brut).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Campus {
+  id           String @id @default(uuid()) @db.Uuid
+  nom          String @unique @db.VarChar(100)
+  localisation String @db.VarChar(255)
+
+  batiments    Batiment[]
+  utilisateurs Utilisateur[]
+
+  @@map("campus")
+}
+
+model Batiment {
+  id              String  @id @default(uuid()) @db.Uuid
+  campusId        String  @map("campus_id") @db.Uuid
+  code            String  @db.VarChar(20)
+  genreHabituel   String  @map("genre_habituel") @db.VarChar(10) // FEMININ | MASCULIN
+  mixiteAutorisee Boolean @default(false) @map("mixite_autorisee")
+
+  campus   Campus    @relation(fields: [campusId], references: [id], onDelete: Restrict)
+  chambres Chambre[]
+
+  @@unique([campusId, code])
+  @@map("batiment")
+}
+
+model Chambre {
+  id                String  @id @default(uuid()) @db.Uuid
+  batimentId        String  @map("batiment_id") @db.Uuid
+  numero            String  @db.VarChar(10)
+  typeChambre       String  @map("type_chambre") @db.VarChar(10) // SIMPLE | DOUBLE
+  capacite          Int
+  placesDisponibles Int     @map("places_disponibles")
+  loyerMensuel      Decimal @map("loyer_mensuel") @db.Decimal(10, 2)
+  statut            String  @default("LIBRE") @db.VarChar(10) // LIBRE | ATTRIBUEE | OCCUPEE
+
+  batiment     Batiment      @relation(fields: [batimentId], references: [id], onDelete: Restrict)
+  attributions Attribution[]
+
+  @@unique([batimentId, numero])
+  @@index([statut])
+  @@map("chambre")
+}
+
+model Utilisateur {
+  id             String  @id @default(uuid()) @db.Uuid
+  identifiant    String  @unique @db.VarChar(50)
+  nom            String  @db.VarChar(100)
+  prenom         String  @db.VarChar(100)
+  email          String  @unique @db.VarChar(255)
+  motDePasseHash String  @map("mot_de_passe_hash") @db.VarChar(255)
+  role           String  @db.VarChar(20) // ETUDIANT | GESTIONNAIRE_DSG | CONCIERGE | COMPTABLE
+  campusId       String? @map("campus_id") @db.Uuid
+  actif          Boolean @default(true)
+
+  campus        Campus?        @relation(fields: [campusId], references: [id], onDelete: Restrict)
+  etudiant      Etudiant?
+  journalAudits JournalAudit[]
+
+  @@map("utilisateur")
+}
+
+model Etudiant {
+  utilisateurId           String  @id @map("utilisateur_id") @db.Uuid
+  matricule               String  @unique @db.VarChar(20)
+  anneeAcademique         String  @map("annee_academique") @db.VarChar(9)
+  autorisationAccesValide Boolean @default(false) @map("autorisation_acces_valide")
+
+  utilisateur  Utilisateur         @relation(fields: [utilisateurId], references: [id], onDelete: Restrict)
+  demandes     DemandeLogement[]
+  paiements    Paiement[]
+  attestations AttestationAJour[]
+  scores       ScoreRisqueRetard[]
+
+  @@map("etudiant")
+}
+
+model DemandeLogement {
+  id                  String   @id @default(uuid()) @db.Uuid
+  referenceSuivi      String   @unique @map("reference_suivi") @db.VarChar(20)
+  etudiantId          String   @map("etudiant_id") @db.Uuid
+  anneeUniversitaire  String   @map("annee_universitaire") @db.VarChar(9)
+  typeChambreSouhaite String   @map("type_chambre_souhaite") @db.VarChar(10) // SIMPLE | DOUBLE
+  renouvellement      Boolean  @default(false)
+  avecCaution         Boolean  @map("avec_caution")
+  statut              String   @default("EN_ATTENTE") @db.VarChar(12) // EN_ATTENTE | VALIDEE | ATTRIBUEE | REJETEE | CLOTUREE
+  dateDepot           DateTime @default(now()) @map("date_depot") @db.Timestamp(6)
+
+  etudiant    Etudiant     @relation(fields: [etudiantId], references: [utilisateurId], onDelete: Restrict)
+  attribution Attribution?
+
+  @@map("demande_logement")
+}
+
+model Attribution {
+  id                  String    @id @default(uuid()) @db.Uuid
+  demandeId           String    @unique @map("demande_id") @db.Uuid
+  chambreId           String    @map("chambre_id") @db.Uuid
+  dateAttribution     DateTime  @default(now()) @map("date_attribution") @db.Timestamp(6)
+  dateEntreeEffective DateTime? @map("date_entree_effective") @db.Date
+  dateSortiePrevue    DateTime? @map("date_sortie_prevue") @db.Date
+  clesRemises         Boolean   @default(false) @map("cles_remises")
+  active              Boolean   @default(true)
+
+  demande       DemandeLogement @relation(fields: [demandeId], references: [id], onDelete: Restrict)
+  chambre       Chambre         @relation(fields: [chambreId], references: [id], onDelete: Restrict)
+  etatsDesLieux EtatDesLieux[]
+  paiements     Paiement[]
+  quitus        Quitus?
+
+  @@map("attribution")
+}
+
+model EtatDesLieux {
+  id             String   @id @default(uuid()) @db.Uuid
+  attributionId  String   @map("attribution_id") @db.Uuid
+  type           String   @db.VarChar(6) // ENTREE | SORTIE
+  dateConstat    DateTime @map("date_constat") @db.Timestamp(6)
+  observations   String?  @db.Text
+  retenueCaution Decimal  @default(0) @map("retenue_caution") @db.Decimal(10, 2)
+
+  attribution Attribution @relation(fields: [attributionId], references: [id], onDelete: Restrict)
+
+  @@unique([attributionId, type])
+  @@map("etat_des_lieux")
+}
+
+model Paiement {
+  id                String   @id @default(uuid()) @db.Uuid
+  referencePaiement String   @unique @map("reference_paiement") @db.VarChar(50)
+  numeroRecu        String   @unique @map("numero_recu") @db.VarChar(30)
+  etudiantId        String   @map("etudiant_id") @db.Uuid
+  attributionId     String?  @map("attribution_id") @db.Uuid
+  type              String   @db.VarChar(10) // LOYER | CAUTION
+  montant           Decimal  @db.Decimal(10, 2)
+  periodeConcernee  String   @map("periode_concernee") @db.VarChar(20)
+  dateVersement     DateTime @map("date_versement") @db.Date
+  cheminPdf         String?  @map("chemin_pdf") @db.VarChar(255)
+
+  etudiant    Etudiant     @relation(fields: [etudiantId], references: [utilisateurId], onDelete: Restrict)
+  attribution Attribution? @relation(fields: [attributionId], references: [id], onDelete: Restrict)
+
+  @@index([etudiantId, periodeConcernee])
+  @@map("paiement")
+}
+
+model Quitus {
+  id               String   @id @default(uuid()) @db.Uuid
+  attributionId    String   @unique @map("attribution_id") @db.Uuid
+  numeroQuitus     String   @unique @map("numero_quitus") @db.VarChar(30)
+  dateEmission     DateTime @map("date_emission") @db.Timestamp(6)
+  soldeApure       Boolean  @map("solde_apure")
+  etatSortieValide Boolean  @map("etat_sortie_valide")
+  montantRestitue  Decimal  @default(0) @map("montant_restitue") @db.Decimal(10, 2)
+  montantRetenu    Decimal  @default(0) @map("montant_retenu") @db.Decimal(10, 2)
+  cheminPdf        String?  @map("chemin_pdf") @db.VarChar(255)
+
+  attribution Attribution @relation(fields: [attributionId], references: [id], onDelete: Restrict)
+
+  @@map("quitus")
+}
+
+model AttestationAJour {
+  id                String   @id @default(uuid()) @db.Uuid
+  etudiantId        String   @map("etudiant_id") @db.Uuid
+  numeroAttestation String   @unique @map("numero_attestation") @db.VarChar(30)
+  anneeConcernee    String   @map("annee_concernee") @db.VarChar(9)
+  dateDelivrance    DateTime @map("date_delivrance") @db.Date
+  estValide         Boolean  @default(true) @map("est_valide")
+
+  etudiant Etudiant @relation(fields: [etudiantId], references: [utilisateurId], onDelete: Restrict)
+
+  @@map("attestation_a_jour")
+}
+
+model ScoreRisqueRetard {
+  id                String   @id @default(uuid()) @db.Uuid
+  etudiantId        String   @map("etudiant_id") @db.Uuid
+  echeance          DateTime @db.Date
+  probabiliteRetard Float    @map("probabilite_retard") // DOUBLE PRECISION
+  niveau            String   @db.VarChar(10) // FAIBLE | MODERE | ELEVE
+  versionModele     String   @map("version_modele") @db.VarChar(20)
+  dateCalcul        DateTime @default(now()) @map("date_calcul") @db.Timestamp(6)
+
+  etudiant Etudiant @relation(fields: [etudiantId], references: [utilisateurId], onDelete: Restrict)
+
+  @@index([etudiantId, echeance])
+  @@map("score_risque_retard")
+}
+
+model JournalAudit {
+  id         String   @id @default(uuid()) @db.Uuid
+  entite     String   @db.VarChar(50)
+  entiteId   String   @map("entite_id") @db.Uuid // volontairement sans clé étrangère
+  action     String   @db.VarChar(20) // CREATION | MODIFICATION | VALIDATION | SUPPRESSION | CONSULTATION
+  auteurId   String   @map("auteur_id") @db.Uuid
+  dateAction DateTime @default(now()) @map("date_action") @db.Timestamp(6)
+  details    String?  @db.Text
+
+  auteur Utilisateur @relation(fields: [auteurId], references: [id], onDelete: Restrict)
+
+  @@map("journal_audit")
+}

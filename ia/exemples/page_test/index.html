@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResiGest — Passeport de chambre (test US13)</title>
+  <link rel="icon" href="/page/logo_2ie.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <style>
+    /* Jetons du design system ResiGest (frontend/src/index.css) */
+    :root {
+      --primary: #1F4E79; --primary-hover: #183D5F;
+      --primary-container: #DEEAF6; --on-primary-container: #0F2D4A;
+      --surface: #F5F7FA; --on-surface: #1A1A1A; --surface-low: #F8FAFC;
+      --surface-container: #FFFFFF; --surface-high: #EDF1F7; --on-surface-variant: #525D6D;
+      --outline: #CBD5E1; --outline-variant: #E2E8F0;
+      --success: #15803D; --success-container: #DCFCE7; --on-success-container: #14532D;
+      --warning: #B45309; --warning-container: #FEF3C7; --on-warning-container: #78350F;
+      --error: #B91C1C; --error-container: #FEE2E2; --on-error-container: #7F1D1D;
+      --closed: #475569; --closed-container: #E2E8F0; --on-closed-container: #334155;
+      --radius: 8px; --ombre: 0 1px 2px rgba(15, 23, 42, .06);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--surface); color: var(--on-surface); font-family: Inter, sans-serif;
+           font-size: 14px; line-height: 20px; -webkit-font-smoothing: antialiased; }
+    button, input, select, textarea { font-family: inherit; }
+    .material-symbols-outlined { font-size: 20px; line-height: 1 !important; width: 1em; height: 1em; overflow: hidden;
+           display: inline-block; vertical-align: middle; flex-shrink: 0; }
+    .app { max-width: 448px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; background: var(--surface); }
+
+    .segment { display: inline-flex; background: var(--surface-high); border-radius: var(--radius); padding: 2px; gap: 2px; }
+    .segment button { border: 0; background: transparent; color: var(--on-surface-variant); font-size: 12px; font-weight: 500;
+                      padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+    .segment button.actif { background: #fff; color: var(--primary); box-shadow: var(--ombre); font-weight: 600; }
+    button.badge { border: 0; cursor: pointer; font-family: inherit; }
+    button.badge:hover { background: #cfe0f1; }
+
+    .entete { position: sticky; top: 0; z-index: 20; background: var(--surface-container); border-bottom: 1px solid var(--outline-variant);
+              padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; }
+    .entete .marque { display: flex; align-items: center; gap: 8px; }
+    .logo { width: 32px; height: 32px; object-fit: contain; border-radius: 4px; border: 1px solid var(--outline-variant); padding: 2px; background: #fff; }
+    .titre-app { color: var(--primary); font-size: 16px; line-height: 20px; font-weight: 600; margin: 0; }
+    .sous-titre { color: var(--on-surface-variant); font-size: 13px; line-height: 18px; margin: 0; }
+    .mono { font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 500; }
+
+    main { flex: 1; padding: 24px 16px 48px; display: flex; flex-direction: column; gap: 24px; }
+    h1 { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -.2px; margin: 0; }
+    h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0; }
+    .ligne-titre { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .discret { color: var(--on-surface-variant); font-size: 13px; line-height: 18px; }
+    section { display: flex; flex-direction: column; gap: 8px; }
+
+    .carte { background: var(--surface-container); border: 1px solid var(--outline-variant); border-radius: var(--radius); box-shadow: var(--ombre); }
+    .carte.pad { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .liste > * + * { border-top: 1px solid var(--outline-variant); }
+
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 9999px; font-size: 11px;
+             line-height: 14px; font-weight: 600; letter-spacing: .2px; white-space: nowrap; }
+    .badge.succes { background: var(--success-container); color: var(--on-success-container); }
+    .badge.attention { background: var(--warning-container); color: var(--on-warning-container); }
+    .badge.erreur { background: var(--error-container); color: var(--on-error-container); }
+    .badge.info { background: var(--primary-container); color: var(--on-primary-container); }
+    .badge.ferme { background: var(--closed-container); color: var(--on-closed-container); }
+
+    .bandeau { border-radius: var(--radius); padding: 12px 16px; display: flex; gap: 12px; align-items: flex-start; border: 1px solid; }
+    .bandeau .material-symbols-outlined { margin-top: 1px; }
+    .bandeau p { margin: 0; font-size: 13px; line-height: 18px; }
+    .bandeau strong { display: block; font-size: 14px; line-height: 20px; font-weight: 600; margin-bottom: 2px; }
+    .bandeau.erreur { background: var(--error-container); border-color: rgba(185,28,28,.3); color: var(--on-error-container); }
+    .bandeau.erreur .material-symbols-outlined { color: var(--error); }
+    .bandeau.attention { background: var(--warning-container); border-color: rgba(180,83,9,.3); color: var(--on-warning-container); }
+    .bandeau.attention .material-symbols-outlined { color: var(--warning); }
+    .bandeau.info { background: rgba(222,234,246,.5); border-color: rgba(31,78,121,.2); color: var(--on-primary-container); }
+    .bandeau.info .material-symbols-outlined { color: var(--primary); }
+    .bandeau.succes { background: var(--success-container); border-color: rgba(21,128,61,.3); color: var(--on-success-container); }
+    .bandeau.succes .material-symbols-outlined { color: var(--success); }
+
+    .btn { height: 44px; border-radius: var(--radius); border: 0; font-size: 14px; font-weight: 600; cursor: pointer; padding: 0 16px;
+           display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+           transition: background-color 100ms ease-out, opacity 100ms ease-out; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-principal { background: var(--primary); color: #fff; width: 100%; }
+    .btn-principal:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-secondaire { background: #fff; color: var(--primary); border: 1px solid var(--outline); width: 100%; }
+    .btn-secondaire:hover:not(:disabled) { background: var(--surface-low); }
+    .btn-petit { height: 32px; font-size: 12px; padding: 0 10px; border-radius: 6px; background: #fff; border: 1px solid var(--outline);
+                 color: var(--on-surface); font-weight: 500; white-space: nowrap; }
+    .btn-petit:hover:not(:disabled) { background: var(--surface-high); }
+    .btn-petit.primaire { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-petit.danger { color: var(--error); }
+    .btn-lien { background: none; border: 0; color: var(--primary); font-weight: 600; font-size: 13px; cursor: pointer; padding: 0;
+                display: inline-flex; align-items: center; gap: 4px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .champ { display: flex; flex-direction: column; gap: 6px; }
+    .champ > span { font-size: 14px; line-height: 20px; font-weight: 500; }
+    .champ input, .champ select, .champ textarea, select.compact { height: 44px; border: 1px solid var(--outline); border-radius: var(--radius);
+           padding: 0 12px; font-size: 15px; background: #fff; color: var(--on-surface); width: 100%; }
+    .champ textarea { height: 72px; padding: 10px 12px; resize: vertical; }
+    select.compact { height: 36px; font-size: 13px; padding: 0 8px; }
+    .champ input:focus, .champ select:focus, .champ textarea:focus, select.compact:focus { outline: 3px solid var(--primary-container); border-color: var(--primary); }
+    .aide { font-size: 12px; line-height: 16px; color: var(--on-surface-variant); }
+
+    .photos-saisie { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .emplacement { position: relative; }
+    .emplacement label { aspect-ratio: 4 / 3; border: 1px dashed var(--outline); border-radius: var(--radius); background: var(--surface-low);
+                         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer;
+                         color: var(--on-surface-variant); font-size: 12px; font-weight: 500; overflow: hidden; }
+    .emplacement label:hover { border-color: var(--primary); color: var(--primary); }
+    .emplacement label.rempli { border-style: solid; border-color: var(--outline-variant); padding: 0; }
+    .emplacement img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .emplacement input { display: none; }
+    .puce-photo { position: absolute; left: 6px; top: 6px; }
+    .retirer { position: absolute; right: 6px; top: 6px; width: 24px; height: 24px; border-radius: 9999px; border: 0; cursor: pointer;
+               background: rgba(26,26,26,.65); color: #fff; display: flex; align-items: center; justify-content: center; }
+    .retirer .material-symbols-outlined { font-size: 16px; }
+
+    .resume { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .resume article { padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+    .montant { font-size: 20px; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; margin: 0; }
+    .montant small { font-size: 12px; font-weight: 500; color: var(--on-surface-variant); }
+    .caution { background: rgba(222,234,246,.5); border: 1px solid rgba(31,78,121,.2); border-radius: var(--radius); padding: 16px;
+               display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--on-primary-container); }
+    .caution .material-symbols-outlined { color: var(--primary); }
+
+    .photo { position: relative; border-radius: var(--radius); overflow: hidden; background: var(--surface-high); line-height: 0; }
+    .photo img { width: 100%; display: block; }
+    .photo-vide { aspect-ratio: 4 / 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+                  color: var(--on-surface-variant); font-size: 13px; line-height: 18px; text-align: center; padding: 16px; }
+    .boite { position: absolute; border: 2px solid; border-radius: 4px; cursor: pointer; transition: box-shadow 100ms ease-out; }
+    .boite.choisie { box-shadow: 0 0 0 3px rgba(255,255,255,.9), 0 0 0 6px currentColor; }
+    .boite.pointille { border-style: dashed; }
+    .boite span { position: absolute; left: -2px; top: -20px; color: #fff; font-size: 11px; line-height: 14px; font-weight: 600;
+                  padding: 2px 6px; border-radius: 4px 4px 4px 0; white-space: nowrap; }
+
+    .constat { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
+    .constat.choisi { background: var(--surface-low); box-shadow: inset 3px 0 0 var(--primary); }
+    .constat-haut { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .numero { width: 22px; height: 22px; border-radius: 9999px; color: #fff; font-size: 11px; font-weight: 600; display: inline-flex;
+              align-items: center; justify-content: center; flex-shrink: 0; }
+    .constat-titre { display: flex; gap: 8px; align-items: flex-start; }
+    .constat-titre p { margin: 0; }
+    .libelle { font-size: 14px; line-height: 20px; font-weight: 500; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .prix { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .prix.barre { color: var(--on-surface-variant); text-decoration: line-through; font-weight: 500; }
+    .edition { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tete-paire { padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+
+    .chargement { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%;
+                  animation: tourner .8s linear infinite; }
+    @keyframes tourner { to { transform: rotate(360deg); } }
+    details summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+    details summary::-webkit-details-marker { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app" id="app"></div>
+
+<script>
+"use strict";
+const ID_ATTRIBUTION = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
+const API = `/api/v1/attributions/${ID_ATTRIBUTION}/passeport`;
+
+const ZONES = [["mur_lit", "Mur côté lit"], ["bureau", "Bureau"], ["porte", "Porte"], ["armoire", "Armoire"],
+               ["fenetre", "Fenêtre"], ["sol", "Sol"], ["plafond", "Plafond"], ["salle_eau", "Salle d'eau"]];
+const TYPES = { tache: "Tache", rayure_fissure: "Rayure / fissure", trou_casse: "Trou / casse", autre: "Autre" };
+const GRAVITES = { LEGERE: "Légère", MOYENNE: "Moyenne", IMPORTANTE: "Importante" };
+const STATUTS = {
+  NOUVELLE: ["Nouvelle", "erreur", "#B91C1C"], A_VERIFIER: ["À vérifier", "attention", "#B45309"],
+  PREEXISTANT: ["Préexistant", "info", "#1F4E79"], DOUBLON: ["Doublon", "ferme", "#475569"], REJETE: ["Rejeté", "ferme", "#475569"],
+};
+const RAISONS = {
+  PHOTO_MANQUANTE: "Photo manquante", PHOTO_ILLISIBLE: "Photo illisible", PHOTO_FLOUE: "Photo floue",
+  EXPOSITION_INADAPTEE: "Photo trop sombre ou surexposée", CLICHES_NON_COMPARABLES: "Cadrages non comparables",
+  CHANGEMENT_TROP_ETENDU: "Changement trop étendu", RESULTAT_INCERTAIN: "Résultat incertain",
+};
+const ROLES = {
+  CONCIERGE: { libelle: "Concierge", nom: "Concierge · Campus Ouagadougou", id: "AG-0107" },
+  GESTIONNAIRE_DSG: { libelle: "Gestionnaire DSG", nom: "Gestionnaire · DSG 2iE", id: "AG-0021" },
+};
+
+const etat = {
+  role: new URLSearchParams(location.search).get("profil") === "dsg" ? "GESTIONNAIRE_DSG" : "CONCIERGE", saisie: [nouvelleZone("mur_lit")], photos: [], resultat: null,
+  selection: null, vues: {}, edition: null, enCours: false, erreur: null, message: null,
+};
+
+// ---------------------------------------------------------------- utilitaires
+function nouvelleZone(zone) { return { zone, entree: null, sortie: null, urlEntree: null, urlSortie: null, defauts: [] }; }
+function esc(v) { return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function libelleZone(z) { const t = ZONES.find(([v]) => v === z); return t ? t[1] : z; }
+function nombre(s) { return Number(s).toLocaleString("fr-FR", { maximumFractionDigits: 0 }); }
+function fcfa(s) { return `${nombre(s)} FCFA`; }
+function badge(texte, variante) { return `<span class="badge ${variante}">${esc(texte)}</span>`; }
+function icone(nom, style = "") { return `<span class="material-symbols-outlined" aria-hidden="true" style="${style}">${nom}</span>`; }
+function bandeau(variante, ic, titre, texte) {
+  return `<div class="bandeau ${variante}" role="${variante === "erreur" ? "alert" : "status"}">${icone(ic)}<div><strong${texte ? "" : ' style="margin:0"'}>${esc(titre)}</strong>${texte ? `<p>${texte}</p>` : ""}</div></div>`;
+}
+function definirPhoto(z, cote, fichier) {
+  const cle = cote === "entree" ? "urlEntree" : "urlSortie";
+  z[cote] = fichier || null;
+  z[cle] = fichier ? URL.createObjectURL(fichier) : null;
+}
+function libellePaire(r, i) {
+  const zone = r.zones[i].zone;
+  const rang = r.zones.slice(0, i + 1).filter(z => z.zone === zone).length;
+  const total = r.zones.filter(z => z.zone === zone).length;
+  return libelleZone(zone) + (total > 1 ? ` · angle ${rang}` : "");
+}
+
+// ---------------------------------------------------------------- API
+function messageErreur(d, statut) {
+  const e = d && d.detail && !Array.isArray(d.detail) ? d.detail : d;
+  if (e && e.message) return `${e.message}${e.code ? ` (${e.code})` : ""}`;
+  if (d && Array.isArray(d.detail)) return "Champs invalides : " + d.detail.map(x => x.loc[x.loc.length - 1]).join(", ");
+  return `Erreur ${statut}`;
+}
+async function appel(methode, chemin, corps, formulaire = false) {
+  const options = { method: methode, headers: { "X-Role": etat.role } };
+  if (corps) {
+    if (formulaire) options.body = corps;
+    else { options.headers["Content-Type"] = "application/json"; options.body = JSON.stringify(corps); }
+  }
+  const rep = await fetch(API + chemin, options);
+  const donnees = await rep.json().catch(() => ({}));
+  if (!rep.ok) { const err = new Error(messageErreur(donnees, rep.status)); err.statut = rep.status; throw err; }
+  return donnees;
+}
+async function agir(action, message = null) {
+  etat.erreur = null; etat.message = null; etat.enCours = true; rendre();
+  try { await action(); etat.message = message; }
+  catch (e) { etat.erreur = e.message; }
+  finally { etat.enCours = false; rendre(); }
+}
+async function charger() {
+  try { etat.resultat = await appel("GET", "/analyse"); }
+  catch (e) { if (e.statut === 404) etat.resultat = null; else throw e; }
+}
+async function analyser() {
+  const fd = new FormData();
+  for (const z of etat.saisie) {
+    fd.append("zones", z.zone);
+    fd.append("photos_entree", z.entree || new Blob([], { type: "image/jpeg" }), z.entree ? z.entree.name : "absente.jpg");
+    fd.append("photos_sortie", z.sortie || new Blob([], { type: "image/jpeg" }), z.sortie ? z.sortie.name : "absente.jpg");
+  }
+  fd.append("defauts_preexistants", JSON.stringify(etat.saisie.map(z => z.defauts || [])));
+  etat.resultat = await appel("POST", "/analyse", fd, true);
+  etat.photos = etat.saisie.map(z => ({ urlEntree: z.urlEntree, urlSortie: z.urlSortie }));
+  etat.selection = null; etat.vues = {}; etat.edition = null;
+  setTimeout(() => document.getElementById("resultats")?.scrollIntoView({ behavior: "smooth" }), 50);
+}
+async function corriger(corrections) {
+  etat.resultat = await appel("PATCH", "/analyse", { corrections });
+  etat.edition = null;
+}
+async function chargerDemo() {
+  const m = await (await fetch("/demo/manifeste")).json();
+  const versFichier = async chemin => {
+    if (!chemin) return null;
+    const b = await (await fetch("/demo/fichiers/" + chemin)).blob();
+    return new File([b], chemin.split("/").pop(), { type: b.type || "image/jpeg" });
+  };
+  const saisie = [];
+  for (const p of m.paires) {
+    const z = nouvelleZone(p.zone);
+    definirPhoto(z, "entree", await versFichier(p.entree));
+    definirPhoto(z, "sortie", await versFichier(p.sortie));
+    z.defauts = p.defauts_preexistants || [];
+    saisie.push(z);
+  }
+  etat.saisie = saisie;
+}
+
+// ---------------------------------------------------------------- rendu commun
+function rendre() {
+  const r = etat.resultat;
+  const role = ROLES[etat.role];
+  const autreRole = etat.role === "CONCIERGE" ? "GESTIONNAIRE_DSG" : "CONCIERGE";
+  document.getElementById("app").innerHTML = `
+    <header class="entete">
+      <div class="marque">
+        <img class="logo" src="/page/logo_2ie.png" alt="Logo 2iE" />
+        <div>
+          <p class="titre-app">ResiGest</p>
+          <p class="sous-titre">${esc(role.nom)} · <span class="mono">${esc(role.id)}</span></p>
+        </div>
+      </div>
+      <button class="badge info" data-action="role" data-role="${autreRole}"
+        title="Passer au profil ${esc(ROLES[autreRole].libelle)}" aria-label="Profil ${esc(role.libelle)} : passer au profil ${esc(ROLES[autreRole].libelle)}">
+        ${esc(role.libelle)} ${icone("swap_horiz", "font-size:14px")}
+      </button>
+    </header>
+    <main>
+      <div class="ligne-titre">
+        <h1>Passeport de chambre</h1>
+        <span class="discret">2026–2027</span>
+      </div>
+      ${etat.erreur ? bandeau("erreur", "error", "Action refusée", esc(etat.erreur)) : ""}
+      ${etat.message ? bandeau("succes", "check_circle", etat.message, "") : ""}
+      ${carteChambre(r)}
+      ${etat.role === "CONCIERGE" ? vueConcierge(r) : vueDSG(r)}
+    </main>`;
+}
+
+function carteChambre(r) {
+  const caution = r ? r.caution_versee_fcfa : "50000.00";
+  return `<article class="caution">
+      <div style="display:flex;gap:8px;align-items:center">${icone("shield")}
+        <div><p class="sous-titre" style="color:inherit">Chambre B2 · 114 · Attribution <span class="mono">DEM-2026-0142</span></p>
+        <p style="margin:0;font-weight:600;font-size:16px;line-height:24px">Caution déposée ${fcfa(caution)}</p></div>
+      </div>
+      ${badge("Sortie", "ferme")}
+    </article>`;
+}
+
+// ---------------------------------------------------------------- concierge
+function vueConcierge(r) {
+  const validee = r && r.statut === "VALIDEE";
+  const auMoinsUnePhoto = etat.saisie.some(z => z.entree || z.sortie);
+  return `
+    <section aria-label="Photos par zone">
+      <div class="ligne-titre">
+        <h2>Photos par zone</h2>
+        <button class="btn-lien" data-action="demo" ${etat.enCours ? "disabled" : ""}>${icone("photo_library", "font-size:18px")} Photos de démo</button>
+      </div>
+      <p class="discret" style="margin:0">Pour chaque zone, prenez la photo de sortie sous le même angle que la photo d'entrée.</p>
+      ${etat.saisie.map(carteSaisie).join("")}
+      <button class="btn btn-secondaire" data-action="ajouter-zone">${icone("add")} Ajouter une zone</button>
+    </section>
+    <button class="btn btn-principal" data-action="analyser" ${etat.enCours || !auMoinsUnePhoto || validee ? "disabled" : ""}>
+      ${etat.enCours ? '<span class="chargement"></span> Analyse en cours…' : `${icone("image_search")} Analyser les photos`}
+    </button>
+    ${validee ? `<p class="aide" style="margin-top:-16px">La retenue est validée : une nouvelle analyse n'est plus possible pour cette sortie.
+      <button class="btn-lien" data-action="reinitialiser">Recommencer un essai</button></p>` : ""}
+    ${r ? `<div id="resultats" style="display:flex;flex-direction:column;gap:24px">${blocResultat(r, validee ? "lecture" : "edition")}</div>` : ""}`;
+}
+
+function carteSaisie(z, i) {
+  const options = ZONES.map(([v, l]) => `<option value="${v}" ${v === z.zone ? "selected" : ""}>${esc(l)}</option>`).join("");
+  const emplacement = (cote, titre, url) => `
+    <div class="emplacement">
+      <label class="${url ? "rempli" : ""}">
+        ${url ? `<img src="${url}" alt="${titre}" />` : `${icone(cote === "entree" ? "photo_camera" : "add_a_photo", "font-size:24px")}<span>${titre}</span>`}
+        <input type="file" accept="image/*" data-zone="${i}" data-cote="${cote}" />
+      </label>
+      ${url ? `<span class="puce-photo">${badge(cote === "entree" ? "Entrée" : "Sortie", cote === "entree" ? "info" : "attention")}</span>
+               <button class="retirer" title="Retirer la photo" data-action="retirer-photo" data-zone="${i}" data-cote="${cote}">${icone("close")}</button>` : ""}
+    </div>`;
+  return `<article class="carte pad">
+      <div class="ligne-titre" style="gap:8px">
+        <label class="champ" style="flex:1"><select data-champ="zone" data-zone="${i}" aria-label="Zone">${options}</select></label>
+        ${etat.saisie.length > 1 ? `<button class="btn-petit danger" data-action="retirer-zone" data-zone="${i}" title="Retirer la zone">${icone("delete", "font-size:18px")}</button>` : ""}
+      </div>
+      <div class="photos-saisie">
+        ${emplacement("entree", "Photo d'entrée", z.urlEntree)}
+        ${emplacement("sortie", "Photo de sortie", z.urlSortie)}
+      </div>
+      ${z.defauts.length ? `<p class="aide" style="margin:0">${icone("assignment", "font-size:16px")} ${z.defauts.length} défaut consigné sur la fiche d'entrée : ${esc(z.defauts.map(d => d.description).join(", "))}</p>` : ""}
+      ${!z.sortie && (z.entree) ? '<p class="aide" style="margin:0">Sans photo de sortie, la zone sera marquée « À vérifier ».</p>' : ""}
+    </article>`;
+}
+
+// ---------------------------------------------------------------- résultats
+function blocResultat(r, mode) {
+  const visionParPaire = r.zones.map((_, i) => r.constats.filter(c => c.paire === i));
+  const ajoutes = r.constats.filter(c => c.paire === null);
+  return `
+    ${bandeauStatut(r)}
+    ${resumeFinancier(r)}
+    ${r.bareme.fictif ? bandeau("info", "info", "Barème fictif", "Montants de démonstration, à remplacer par le barème officiel de la DSG.") : ""}
+    ${carteAVerifier(r, mode)}
+    <section aria-label="Constats par zone">
+      <div class="ligne-titre"><h2>Constats par zone</h2><span class="discret">${r.constats.length} constat${r.constats.length > 1 ? "s" : ""}</span></div>
+      ${r.zones.map((z, i) => cartePaire(r, z, i, visionParPaire[i], mode)).join("")}
+      ${ajoutes.length ? `<article class="carte"><div class="tete-paire"><div class="ligne-titre"><h2>Ajoutés par le concierge</h2>${badge(String(ajoutes.length), "info")}</div></div>
+        <div class="liste" style="border-top:1px solid var(--outline-variant)">${ajoutes.map((c, k) => ligneConstat(c, k + 1, mode)).join("")}</div></article>` : ""}
+    </section>
+    ${mode === "edition" ? carteAjout(r) : ""}`;
+}
+
+function bandeauStatut(r) {
+  if (r.statut === "VALIDEE") {
+    const v = r.validation;
+    return bandeau("succes", "verified", "Retenue validée par la DSG",
+      `${fcfa(v.retenue_validee_fcfa)} retenus · ${fcfa(v.restitution_validee_fcfa)} restitués${v.motif ? `<br>Motif : ${esc(v.motif)}` : ""}`);
+  }
+  if (r.statut === "A_VERIFIER") {
+    const n = r.zones_a_verifier.length;
+    return bandeau("attention", "warning", "À vérifier avant validation",
+      `${n} point${n > 1 ? "s" : ""} à contrôler par le concierge. Les éléments incertains ne sont pas facturés.`);
+  }
+  return bandeau("info", "task_alt", "Proposition prête", "La retenue proposée peut être validée par le gestionnaire DSG.");
+}
+
+function resumeFinancier(r) {
+  if (r.statut === "VALIDEE") {
+    const v = r.validation;
+    return `<section aria-label="Retenue validée" class="resume">
+      <article class="carte">
+        <div class="ligne-titre"><span class="discret">Retenue validée</span>${badge("Validée", "succes")}</div>
+        <p class="montant">${nombre(v.retenue_validee_fcfa)} <small>FCFA</small></p>
+        ${v.ecart_avec_proposition_fcfa !== "0.00" ? `<span class="aide">Proposition : ${fcfa(r.retenue_proposee_fcfa)}</span>` : ""}
+      </article>
+      <article class="carte">
+        <div class="ligne-titre"><span class="discret">Restitution</span>${badge("À restituer", "succes")}</div>
+        <p class="montant">${nombre(v.restitution_validee_fcfa)} <small>FCFA</small></p>
+      </article>
+    </section>`;
+  }
+  return `<section aria-label="Proposition de retenue" class="resume">
+      <article class="carte">
+        <div class="ligne-titre"><span class="discret">Retenue proposée</span>${r.plafonnement_applique ? badge("Plafonnée", "attention") : badge("Proposition", "erreur")}</div>
+        <p class="montant">${nombre(r.retenue_proposee_fcfa)} <small>FCFA</small></p>
+        ${r.plafonnement_applique ? `<span class="aide">Total des dégâts : ${fcfa(r.retenue_brute_fcfa)}</span>` : ""}
+      </article>
+      <article class="carte">
+        <div class="ligne-titre"><span class="discret">Restitution</span>${badge("À restituer", "succes")}</div>
+        <p class="montant">${nombre(r.restitution_proposee_fcfa)} <small>FCFA</small></p>
+      </article>
+    </section>`;
+}
+
+function carteAVerifier(r, mode) {
+  if (!r.zones_a_verifier.length) return "";
+  const lignes = r.zones_a_verifier.map(z => {
+    const titre = z.niveau === "ZONE" ? libellePaire(r, z.paire) : `Constat ${z.constat_id}`;
+    const action = mode !== "edition" ? ""
+      : z.niveau === "ZONE"
+        ? `<button class="btn-petit" data-action="zone-controlee" data-nom="${esc(z.zone)}" data-paire="${z.paire}">${icone("check", "font-size:16px")} Zone contrôlée</button>`
+        : `<button class="btn-petit" data-action="selection" data-id="${esc(z.constat_id)}">Voir le constat</button>`;
+    return `<div style="padding:12px 16px;display:flex;justify-content:space-between;gap:8px;align-items:center">
+        <div><p style="margin:0;font-weight:500">${esc(titre)}</p>
+        <p class="discret" style="margin:0">${esc(z.raisons.map(x => RAISONS[x] || x).join(", "))}${z.detail ? ` — ${esc(z.detail)}` : ""}</p></div>${action}</div>`;
+  }).join("");
+  return `<section aria-label="Points à vérifier">
+      <div class="ligne-titre"><h2>À vérifier</h2>${badge(String(r.zones_a_verifier.length), "attention")}</div>
+      <article class="carte liste">${lignes}</article>
+    </section>`;
+}
+
+function cartePaire(r, z, i, constats, mode) {
+  const vue = etat.vues[i] || "sortie";
+  const photos = etat.photos[i] || {};
+  const url = vue === "entree" ? photos.urlEntree : photos.urlSortie;
+  let etiquette;
+  if (z.statut === "A_VERIFIER") etiquette = z.verifiee_par_concierge ? badge("Contrôlée sur place", "succes") : badge("À vérifier", "attention");
+  else etiquette = constats.length ? badge(`${constats.length} constat${constats.length > 1 ? "s" : ""}`, "info") : badge("Aucune dégradation", "succes");
+
+  const boites = url ? constats.map((c, k) => {
+    const b = vue === "entree" ? c.bbox_entree : c.bbox_sortie;
+    if (!b) return "";
+    const [, , couleur] = STATUTS[c.statut];
+    const pointille = ["DOUBLON", "REJETE", "PREEXISTANT"].includes(c.statut) ? "pointille" : "";
+    return `<div class="boite ${pointille} ${etat.selection === c.id ? "choisie" : ""}" data-action="selection" data-id="${esc(c.id)}"
+      style="left:${b.x * 100}%;top:${b.y * 100}%;width:${b.largeur * 100}%;height:${b.hauteur * 100}%;border-color:${couleur};color:${couleur}">
+      <span style="background:${couleur}">${k + 1}</span></div>`;
+  }).join("") + (vue === "entree" ? z.defauts_preexistants.filter(d => d.bbox).map(d =>
+    `<div class="boite pointille" title="${esc(d.description || "Défaut consigné à l'entrée")}" style="left:${d.bbox.x * 100}%;top:${d.bbox.y * 100}%;width:${d.bbox.largeur * 100}%;height:${d.bbox.hauteur * 100}%;border-color:#1F4E79;color:#1F4E79;cursor:default"><span style="background:#1F4E79">Fiche d'entrée</span></div>`).join("") : "") : "";
+
+  const absente = (vue === "sortie" && z.raisons.includes("PHOTO_MANQUANTE") && !photos.urlSortie) || (vue === "entree" && !photos.urlEntree && z.raisons.includes("PHOTO_MANQUANTE"));
+  const visuel = url
+    ? `<div class="photo"><img src="${url}" alt="Photo ${vue === "entree" ? "d'entrée" : "de sortie"} — ${esc(libellePaire(r, i))}" />${boites}</div>`
+    : `<div class="photo"><div class="photo-vide">${icone("hide_image", "font-size:28px")}${absente ? `Photo ${vue === "entree" ? "d'entrée" : "de sortie"} absente` : "Photo non disponible dans cette session<br>(relancez l'analyse pour l'afficher)"}</div></div>`;
+  const q = z.qualite || {};
+  return `<article class="carte">
+      <div class="tete-paire">
+        <div class="ligne-titre"><h2>${esc(libellePaire(r, i))}</h2>${etiquette}</div>
+        <div class="segment" role="tablist" aria-label="Photo affichée" style="align-self:flex-start">
+          <button class="${vue === "entree" ? "actif" : ""}" data-action="vue" data-paire="${i}" data-vue="entree">Entrée</button>
+          <button class="${vue === "sortie" ? "actif" : ""}" data-action="vue" data-paire="${i}" data-vue="sortie">Sortie</button>
+        </div>
+        ${visuel}
+        ${q.points_apparies ? `<span class="aide">${icone("center_focus_strong", "font-size:14px")} Photos recalées · ${q.points_apparies} points communs</span>` : ""}
+      </div>
+      ${constats.length ? `<div class="liste" style="border-top:1px solid var(--outline-variant)">${constats.map((c, k) => ligneConstat(c, k + 1, mode)).join("")}</div>` : ""}
+    </article>`;
+}
+
+function ligneConstat(c, n, mode) {
+  const [libStatut, varStatut, couleur] = STATUTS[c.statut];
+  const enEdition = etat.edition === c.id;
+  const actions = mode !== "edition" ? "" : enEdition
+    ? `<div class="edition">
+         <select class="compact" data-edit-type="${esc(c.id)}" aria-label="Type">${Object.entries(TYPES).map(([v, l]) => `<option value="${v}" ${v === c.type ? "selected" : ""}>${l}</option>`).join("")}</select>
+         <select class="compact" data-edit-gravite="${esc(c.id)}" aria-label="Gravité">${Object.entries(GRAVITES).map(([v, l]) => `<option value="${v}" ${v === c.gravite ? "selected" : ""}>${l}</option>`).join("")}</select>
+       </div>
+       <div class="actions"><button class="btn-petit primaire" data-action="enregistrer" data-id="${esc(c.id)}">Enregistrer</button>
+       <button class="btn-petit" data-action="annuler">Annuler</button></div>`
+    : `<div class="actions">
+         ${c.statut === "A_VERIFIER" || c.statut === "REJETE" ? `<button class="btn-petit primaire" data-action="confirmer" data-id="${esc(c.id)}">${icone("check", "font-size:16px")} Confirmer</button>` : ""}
+         ${c.statut !== "REJETE" ? `<button class="btn-petit" data-action="modifier" data-id="${esc(c.id)}">${icone("edit", "font-size:16px")} Modifier</button>` : ""}
+         ${c.statut !== "REJETE" ? `<button class="btn-petit danger" data-action="rejeter" data-id="${esc(c.id)}">${icone("close", "font-size:16px")} Rejeter</button>` : ""}
+       </div>`;
+  const details = [
+    c.confiance !== null ? `confiance ${Math.round(c.confiance * 100)} %` : null,
+    c.corrige_par_concierge ? "corrigé par le concierge" : null,
+  ].filter(Boolean).join(" · ");
+  return `<div class="constat ${etat.selection === c.id ? "choisi" : ""}" id="constat-${esc(c.id)}" data-action="selection" data-id="${esc(c.id)}">
+      <div class="constat-haut">
+        <div class="constat-titre">
+          <span class="numero" style="background:${couleur}">${c.source === "CONCIERGE" ? icone("person", "font-size:14px") : n}</span>
+          <div>
+            <p class="libelle">${esc(TYPES[c.type] || c.type)} · ${esc(GRAVITES[c.gravite] || c.gravite)} ${badge(libStatut, varStatut)}</p>
+            <p class="discret">${esc(c.motif || "")}${c.commentaire_concierge ? ` — « ${esc(c.commentaire_concierge)} »` : ""}</p>
+            ${details ? `<p class="aide">${esc(details)}</p>` : ""}
+          </div>
+        </div>
+        <div class="prix ${c.pris_en_compte ? "" : "barre"}">${fcfa(c.montant_fcfa)}</div>
+      </div>
+      ${actions}
+    </div>`;
+}
+
+function carteAjout(r) {
+  const zones = [...new Set([...r.zones.map(z => z.zone), ...ZONES.map(([v]) => v)])];
+  return `<details class="carte pad">
+      <summary>Ajouter une dégradation non détectée ${icone("expand_more")}</summary>
+      <label class="champ"><span>Zone</span><select id="ajout-zone">${zones.map(z => `<option value="${esc(z)}">${esc(libelleZone(z))}</option>`).join("")}</select></label>
+      <div class="edition">
+        <label class="champ"><span>Type</span><select id="ajout-type">${Object.entries(TYPES).map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
+        <label class="champ"><span>Gravité</span><select id="ajout-gravite">${Object.entries(GRAVITES).map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></label>
+      </div>
+      <label class="champ"><span>Commentaire</span><input id="ajout-commentaire" placeholder="Ex. robinet cassé" /></label>
+      <button class="btn btn-secondaire" data-action="ajouter-degradation">${icone("add")} Ajouter au constat</button>
+    </details>`;
+}
+
+// ---------------------------------------------------------------- gestionnaire DSG
+function vueDSG(r) {
+  if (!r) return bandeau("info", "hourglass_empty", "Aucune analyse transmise",
+    "Le concierge n'a pas encore analysé les photos de sortie de cette chambre. Passez en profil Concierge pour lancer une analyse.");
+  const corrections = r.historique_corrections || [];
+  return `
+    ${blocResultat(r, "lecture")}
+    ${corrections.length ? `<section aria-label="Corrections du concierge"><div class="ligne-titre"><h2>Corrections du concierge</h2>${badge(String(corrections.length), "info")}</div>
+      <article class="carte liste">${corrections.map(c => `<div style="padding:12px 16px"><p style="margin:0;font-weight:500">${esc(libelleCorrection(c))}</p>${c.commentaire ? `<p class="discret" style="margin:0">« ${esc(c.commentaire)} »</p>` : ""}</div>`).join("")}</article></section>` : ""}
+    ${r.statut === "VALIDEE" ? "" : carteValidation(r)}`;
+}
+
+function libelleCorrection(c) {
+  const actions = { CONFIRMER: "Confirmé", REJETER: "Rejeté", MODIFIER: "Modifié", AJOUTER: "Ajouté", VALIDER_ZONE: "Zone contrôlée" };
+  const cible = c.constat_id || (c.zone ? libelleZone(c.zone) : "");
+  const precisions = [c.type && TYPES[c.type], c.gravite && GRAVITES[c.gravite]].filter(Boolean).join(" · ");
+  return `${actions[c.action] || c.action} : ${cible}${precisions ? ` (${precisions})` : ""}`;
+}
+
+function carteValidation(r) {
+  const bloque = r.statut === "A_VERIFIER";
+  return `<section aria-label="Décision du gestionnaire">
+      <h2>Décision du gestionnaire</h2>
+      <article class="carte pad">
+        <label class="champ"><span>Retenue finale (FCFA)</span>
+          <input id="montant-final" inputmode="numeric" value="${Number(r.retenue_proposee_fcfa)}" ${bloque ? "disabled" : ""} /></label>
+        <span class="aide">Proposition : ${fcfa(r.retenue_proposee_fcfa)} · plafond : ${fcfa(r.caution_versee_fcfa)}</span>
+        <label class="champ"><span>Motif</span>
+          <textarea id="motif" placeholder="Obligatoire si le montant diffère de la proposition" ${bloque ? "disabled" : ""}></textarea></label>
+        <button class="btn btn-principal" data-action="valider" ${bloque || etat.enCours ? "disabled" : ""}>${icone("verified")} Valider la retenue</button>
+        ${bloque ? '<span class="aide">En attente des vérifications du concierge.</span>' : ""}
+      </article>
+    </section>`;
+}
+
+// ---------------------------------------------------------------- événements
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-action]");
+  if (!el || el.disabled) return;
+  const a = el.dataset.action;
+  const id = el.dataset.id;
+  if (a !== "selection") e.preventDefault();
+  if (["confirmer", "rejeter", "modifier", "enregistrer", "annuler"].includes(a)) e.stopPropagation();
+  switch (a) {
+    case "role":
+      etat.role = el.dataset.role; etat.edition = null;
+      history.replaceState(null, "", etat.role === "GESTIONNAIRE_DSG" ? "?profil=dsg" : location.pathname);
+      window.scrollTo(0, 0);
+      agir(charger);
+      break;
+    case "demo": agir(chargerDemo, "Photos de démonstration chargées"); break;
+    case "ajouter-zone": etat.saisie.push(nouvelleZone(ZONES[Math.min(etat.saisie.length, ZONES.length - 1)][0])); rendre(); break;
+    case "retirer-zone": etat.saisie.splice(Number(el.dataset.zone), 1); rendre(); break;
+    case "retirer-photo": definirPhoto(etat.saisie[Number(el.dataset.zone)], el.dataset.cote, null); rendre(); break;
+    case "analyser": agir(analyser); break;
+    case "reinitialiser":
+      agir(async () => { await fetch("/demo/reinitialiser", { method: "POST" }); etat.resultat = null; etat.photos = []; }, "Essai réinitialisé");
+      break;
+    case "vue": etat.vues[Number(el.dataset.paire)] = el.dataset.vue; rendre(); break;
+    case "selection":
+      if (e.target.closest("select, input, textarea")) return;
+      etat.selection = etat.selection === id ? null : id; rendre();
+      document.getElementById(`constat-${id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      break;
+    case "confirmer": agir(() => corriger([{ action: "CONFIRMER", constat_id: id }]), `Constat ${id} confirmé`); break;
+    case "rejeter": agir(() => corriger([{ action: "REJETER", constat_id: id, commentaire: "écarté par le concierge" }]), `Constat ${id} rejeté`); break;
+    case "modifier": etat.edition = id; rendre(); break;
+    case "annuler": etat.edition = null; rendre(); break;
+    case "enregistrer": {
+      const type = document.querySelector(`[data-edit-type="${CSS.escape(id)}"]`).value;
+      const gravite = document.querySelector(`[data-edit-gravite="${CSS.escape(id)}"]`).value;
+      agir(() => corriger([{ action: "MODIFIER", constat_id: id, type, gravite }]), `Constat ${id} modifié`);
+      break;
+    }
+    case "zone-controlee":
+      agir(() => corriger([{ action: "VALIDER_ZONE", zone: el.dataset.nom, paire: Number(el.dataset.paire), commentaire: "contrôlée sur place" }]), "Zone marquée comme contrôlée");
+      break;
+    case "ajouter-degradation": {
+      const commentaire = document.getElementById("ajout-commentaire").value.trim();
+      agir(() => corriger([{ action: "AJOUTER", zone: document.getElementById("ajout-zone").value,
+        type: document.getElementById("ajout-type").value, gravite: document.getElementById("ajout-gravite").value,
+        ...(commentaire ? { commentaire } : {}) }]), "Dégradation ajoutée");
+      break;
+    }
+    case "valider": {
+      const montant = document.getElementById("montant-final").value.replace(/[\s  ]/g, "");
+      const motif = document.getElementById("motif").value.trim();
+      agir(async () => { etat.resultat = await appel("POST", "/validation", { retenue_finale_fcfa: montant || null, motif: motif || null }); });
+      break;
+    }
+  }
+});
+
+document.addEventListener("change", e => {
+  const el = e.target;
+  if (el.matches("input[type=file][data-zone]")) {
+    definirPhoto(etat.saisie[Number(el.dataset.zone)], el.dataset.cote, el.files[0]);
+    rendre();
+  } else if (el.matches("select[data-champ=zone]")) {
+    etat.saisie[Number(el.dataset.zone)].zone = el.value;
+  }
+});
+
+rendre();
+agir(charger);
+</script>
+</body>
+</html>
