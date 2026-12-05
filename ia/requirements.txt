@@ -1,0 +1,6 @@
+# --- US13 : Passeport intelligent de chambre (vision par ordinateur, CPU) ---
+opencv-python-headless==4.12.0.88
+numpy==2.2.6
+
+# --- Tests (même version que le backend) ---
+pytest==8.3.4
