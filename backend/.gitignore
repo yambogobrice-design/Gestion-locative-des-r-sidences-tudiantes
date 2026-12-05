@@ -1,0 +1,38 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# ===== Environnements virtuels =====
+.venv/
+venv/
+env/
+
+# ===== Secrets : jamais commites (DoD + L2 §8) =====
+.env
+.env.local
+!.env.example
+
+# ===== Bases de donnees locales =====
+*.db
+*.sqlite
+*.sqlite3
+
+# ===== Donnees d'execution =====
+# Documents generes (recus et quitus PDF) et modeles IA locaux
+data/
+*.pdf
+*.joblib
+
+# ===== Tests et couverture =====
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ===== Outillage =====
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
