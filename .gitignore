@@ -1,0 +1,8 @@
+# Environnement (ne jamais commiter de secrets)
+.env
+.env.*
+!.env.example
+
+# Dépendances et artefacts générés
+node_modules/
+database/generated/
