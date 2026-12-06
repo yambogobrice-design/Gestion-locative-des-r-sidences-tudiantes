@@ -1,0 +1,28 @@
+{
+  "version": "fictif-2026-12",
+  "fictif": true,
+  "source": "Barème FICTIF de démonstration ResiGest, à remplacer par le barème officiel de la DSG",
+  "devise": "FCFA",
+  "tarifs": {
+    "tache": {
+      "LEGERE": "2500.00",
+      "MOYENNE": "5000.00",
+      "IMPORTANTE": "10000.00"
+    },
+    "rayure_fissure": {
+      "LEGERE": "3000.00",
+      "MOYENNE": "7500.00",
+      "IMPORTANTE": "15000.00"
+    },
+    "trou_casse": {
+      "LEGERE": "5000.00",
+      "MOYENNE": "12500.00",
+      "IMPORTANTE": "25000.00"
+    },
+    "autre": {
+      "LEGERE": "2500.00",
+      "MOYENNE": "5000.00",
+      "IMPORTANTE": "10000.00"
+    }
+  }
+}
