@@ -17,7 +17,6 @@ def periodes_pour(annee_universitaire: str) -> list[tuple[str, date]]:
     - S1 (septembre–février) : date limite au 15 janvier ;
     - S2 (mars–août) : date limite au 30 juin.
     """
-    y1 = int(annee_universitaire[:4])
     y2 = int(annee_universitaire[5:])
     return [
         (f"{annee_universitaire}-S1", date(y2, 1, 15)),

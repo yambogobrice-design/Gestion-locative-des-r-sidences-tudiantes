@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Attribution, Chambre, DemandeLogement, Etudiant, Utilisateur
+from app.models import Attribution, Chambre, DemandeLogement, Etudiant
 
 
 class AttributionRepository:

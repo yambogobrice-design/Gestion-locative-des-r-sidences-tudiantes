@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.exceptions import BusinessError
 from app.models import EtatDesLieux, Utilisateur
-from app.models.enums import ActionAudit, Role, TypeEtatDesLieux
+from app.models.enums import ActionAudit, Role, StatutChambre, TypeEtatDesLieux
 from app.repositories.attribution import AttributionRepository
 from app.repositories.etat import EtatRepository
 from app.repositories.paiement import PaiementRepository
@@ -42,7 +42,12 @@ class EtatService:
     def creer(
         self, auteur: Utilisateur, attribution_id: uuid.UUID, data: EtatCreate
     ) -> EtatDesLieux:
-        """Saisit un constat ; au plus un par type et par attribution (US09)."""
+        """Saisit un constat ; au plus un par type et par attribution (US09).
+
+        Le constat de sortie est saisi au retour des clés : il libère la place
+        dans la même transaction (L2 V5, SEQ-2). Le dossier financier reste
+        ouvert jusqu'au quitus (impayés, retenue sur caution).
+        """
         attribution = self.attributions.get_detail(attribution_id)
         if attribution is None:
             raise BusinessError(404, "ATTRIBUTION_INTROUVABLE", "Attribution inconnue.")
@@ -77,12 +82,27 @@ class EtatService:
         )
         self.db.add(etat)
         self.db.flush()
+        details = {"attribution_id": str(attribution_id), "type": data.type.value}
+        if data.type == TypeEtatDesLieux.SORTIE:
+            self._liberer_place(attribution.chambre)
+            details["place_liberee"] = True
         self.audit.log(
-            auteur.id, ActionAudit.CREATION, "etat_des_lieux", etat.id,
-            {"attribution_id": str(attribution_id), "type": data.type.value},
+            auteur.id, ActionAudit.CREATION, "etat_des_lieux", etat.id, details
         )
         self.db.commit()
         return etat
+
+    @staticmethod
+    def _liberer_place(chambre) -> None:
+        """Rend une place à la chambre, sans dépasser sa capacité."""
+        chambre.places_disponibles = min(
+            chambre.places_disponibles + 1, chambre.capacite
+        )
+        chambre.statut = (
+            StatutChambre.LIBRE
+            if chambre.places_disponibles == chambre.capacite
+            else StatutChambre.ATTRIBUEE
+        )
 
     def lister(
         self,

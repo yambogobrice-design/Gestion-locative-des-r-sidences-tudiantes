@@ -13,3 +13,12 @@ Thumbs.db
 # Dépendances et artefacts générés
 node_modules/
 database/generated/
+
+# Fichiers de verrouillage Office (document ouvert dans Word)
+~$*
+
+# Rapports de couverture de tests
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/

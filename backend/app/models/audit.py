@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     CheckConstraint,
@@ -16,6 +17,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 from app.models.enums import ActionAudit
 from app.models.referentiel import utcnow
+
+if TYPE_CHECKING:
+    from app.models.utilisateur import Utilisateur
 
 
 class JournalAudit(Base):

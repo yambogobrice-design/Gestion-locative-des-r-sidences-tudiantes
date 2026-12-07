@@ -1,22 +1,19 @@
 """Enregistrement des paiements et édition des reçus (US04)."""
 
 import uuid
-from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.exceptions import BusinessError
-from app.models import Attribution, Etudiant, Paiement, Utilisateur
+from app.models import Etudiant, Paiement, Utilisateur
 from app.models.enums import ActionAudit, TypePaiement
 from app.repositories.attribution import AttributionRepository
 from app.repositories.echeance import EcheanceRepository
 from app.repositories.paiement import PaiementRepository
 from app.schemas.paiement import PaiementCreate
 from app.services.audit_service import AuditService
-from app.services.echeances import solde_echeance
 from app.services.pdf_service import PdfService
 
 

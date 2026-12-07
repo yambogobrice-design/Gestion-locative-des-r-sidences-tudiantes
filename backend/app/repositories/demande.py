@@ -3,9 +3,9 @@
 import uuid
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
-from app.models import DemandeLogement
+from app.models import DemandeLogement, Etudiant
 from app.models.enums import StatutDemande
 
 
@@ -41,7 +41,13 @@ class DemandeRepository:
         annee_universitaire: str | None = None,
         page: int = 1,
         taille: int = 20,
+        avec_etudiant: bool = False,
     ) -> tuple[list[DemandeLogement], int]:
+        """Page de demandes, les plus récentes d'abord.
+
+        ``avec_etudiant`` charge l'étudiant et son compte en deux requêtes groupées
+        (liste du gestionnaire) au lieu de deux requêtes par ligne (N+1).
+        """
         conditions = []
         if etudiant_id is not None:
             conditions.append(DemandeLogement.etudiant_id == etudiant_id)
@@ -58,8 +64,13 @@ class DemandeRepository:
             )
             or 0
         )
+        requete = select(DemandeLogement)
+        if avec_etudiant:
+            requete = requete.options(
+                selectinload(DemandeLogement.etudiant).selectinload(Etudiant.utilisateur)
+            )
         rows = self.db.scalars(
-            select(DemandeLogement)
+            requete
             .where(*conditions)
             .order_by(DemandeLogement.date_depot.desc())
             .offset((page - 1) * taille)

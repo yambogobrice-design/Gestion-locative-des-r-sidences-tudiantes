@@ -53,9 +53,9 @@ def _aire(b: dict) -> float:
 
 
 def _intersection(a: dict, b: dict) -> float:
-    l = min(a["x"] + a["largeur"], b["x"] + b["largeur"]) - max(a["x"], b["x"])
+    lg = min(a["x"] + a["largeur"], b["x"] + b["largeur"]) - max(a["x"], b["x"])
     h = min(a["y"] + a["hauteur"], b["y"] + b["hauteur"]) - max(a["y"], b["y"])
-    return max(0.0, l) * max(0.0, h)
+    return max(0.0, lg) * max(0.0, h)
 
 
 def _qualifier_preexistant(bbox: dict, defauts: list[dict]) -> tuple[str | None, str | None]:
@@ -81,8 +81,8 @@ def _qualifier_preexistant(bbox: dict, defauts: list[dict]) -> tuple[str | None,
 
 
 def _bbox_px_dict(bbox_px) -> dict:
-    x, y, l, h = bbox_px
-    return {"x": float(x), "y": float(y), "largeur": float(l), "hauteur": float(h)}
+    x, y, lg, h = bbox_px
+    return {"x": float(x), "y": float(y), "largeur": float(lg), "hauteur": float(h)}
 
 
 def analyser_etat_des_lieux(

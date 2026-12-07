@@ -106,6 +106,7 @@ class DemandeService:
             annee_universitaire=annee_universitaire,
             page=page,
             taille=taille,
+            avec_etudiant=True,  # la réponse affiche nom, prénom et matricule
         )
 
     def changer_statut(

@@ -234,9 +234,9 @@ def _classer_gravite(type_degradation: str, surface: float, longueur_relative: f
     return "LEGERE" if surface < 0.004 else "MOYENNE" if surface < 0.015 else "IMPORTANTE"
 
 
-def _bbox_normalisee(x: float, y: float, l: float, h: float, largeur: int, hauteur: int) -> dict:
+def _bbox_normalisee(x: float, y: float, lg: float, h: float, largeur: int, hauteur: int) -> dict:
     x0, y0 = max(0.0, x), max(0.0, y)
-    x1, y1 = min(float(largeur), x + l), min(float(hauteur), y + h)
+    x1, y1 = min(float(largeur), x + lg), min(float(hauteur), y + h)
     return {
         "x": round(x0 / largeur, 4),
         "y": round(y0 / hauteur, 4),
@@ -246,8 +246,8 @@ def _bbox_normalisee(x: float, y: float, l: float, h: float, largeur: int, haute
 
 
 def projeter_bbox(bbox_px: tuple[int, int, int, int], H: np.ndarray) -> tuple[float, float, float, float]:
-    x, y, l, h = bbox_px
-    coins = np.float32([[x, y], [x + l, y], [x + l, y + h], [x, y + h]]).reshape(-1, 1, 2)
+    x, y, lg, h = bbox_px
+    coins = np.float32([[x, y], [x + lg, y], [x + lg, y + h], [x, y + h]]).reshape(-1, 1, 2)
     proj = cv2.perspectiveTransform(coins, H).reshape(-1, 2)
     x0, y0 = proj.min(axis=0)
     x1, y1 = proj.max(axis=0)
@@ -299,8 +299,8 @@ def _extraire_regions(entree: np.ndarray, sortie_alignee: np.ndarray, valide: np
         n, etiquettes, stats, _ = cv2.connectedComponentsWithStats(groupes, connectivity=8)
         boites = np.zeros_like(groupes)
         for g in range(1, n):
-            x, y, l, hh = stats[g, :4]
-            boites[y:y + hh, x:x + l] = 1
+            x, y, lg, hh = stats[g, :4]
+            boites[y:y + hh, x:x + lg] = 1
         n_fusion = cv2.connectedComponents(boites, connectivity=8)[0]
         groupes = boites
         if n_fusion == n:

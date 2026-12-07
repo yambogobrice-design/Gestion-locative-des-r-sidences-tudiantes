@@ -212,7 +212,7 @@ def valider_retenue(resultat: dict, retenue_finale_fcfa=None, motif: str | None 
         try:
             finale = montant_decimal(retenue_finale_fcfa, "retenue_finale_fcfa")
         except ValueError as exc:
-            raise ErreurMetier("RETENUE_INVALIDE", str(exc), {"retenue_finale_fcfa": str(retenue_finale_fcfa)})
+            raise ErreurMetier("RETENUE_INVALIDE", str(exc), {"retenue_finale_fcfa": str(retenue_finale_fcfa)}) from exc
     if finale > caution:
         raise ErreurMetier("RETENUE_SUPERIEURE_A_LA_CAUTION", "La retenue ne peut pas dépasser la caution versée.",
                            {"retenue_finale_fcfa": fcfa(finale), "caution_versee_fcfa": fcfa(caution)})

@@ -3,6 +3,7 @@
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
@@ -19,6 +20,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.models.enums import GenreBatiment, StatutChambre, TypeChambre
+
+if TYPE_CHECKING:
+    from app.models.demande import Attribution
 
 
 def utcnow() -> datetime:

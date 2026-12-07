@@ -1,0 +1,97 @@
+# Intégration continue de ResiGest (L4, activité 2) : à chaque push et à chaque Pull Request,
+# analyse statique, tests unitaires avec couverture (backend et composant IA) et build du frontend.
+name: CI
+
+on:
+  push:
+    branches: [main, Mehdi, "fix/**", "feature/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyse-statique:
+    name: Analyse statique Python (Ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ruff==0.17.6
+      # Règles et exclusions dans ruff.toml à la racine du dépôt.
+      - run: ruff check backend ia --output-format=github
+
+  backend:
+    name: Backend FastAPI (pytest + couverture)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt pytest-cov==7.1.0
+      - name: Tests unitaires et d'API (base SQLite en mémoire)
+        run: pytest -q --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=80
+      - name: Résumé de couverture
+        if: always()
+        run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: couverture-backend
+          path: backend/coverage.xml
+
+  ia:
+    name: Composant IA US13 (pytest + couverture)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ia
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ia/requirements.txt
+      - run: pip install -r requirements.txt pytest-cov==7.1.0
+      - name: Tests du passeport de chambre (vision, retenue, évaluation)
+        run: pytest -q --cov=passeport_chambre --cov-report=term-missing --cov-report=xml --cov-fail-under=75
+      - name: Résumé de couverture
+        if: always()
+        run: coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: couverture-ia
+          path: ia/coverage.xml
+
+  frontend:
+    name: Frontend Next.js (lint + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build

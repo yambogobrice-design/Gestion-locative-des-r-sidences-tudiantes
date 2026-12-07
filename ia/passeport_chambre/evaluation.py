@@ -15,11 +15,15 @@ TYPES_TESTES = ("tache", "rayure_fissure", "trou_casse")
 
 def evaluer(n: int = 40, graine: int = 1000, parametres: ParametresVision | None = None) -> dict:
     """Une paire sur quatre est sans dégradation nouvelle (contrôle des fausses alertes),
-    dont la moitié avec un défaut déjà présent à l'entrée."""
+    dont la moitié avec un défaut déjà présent à l'entrée.
+
+    ``erreurs`` détaille chaque cas raté (graine de la paire, nature de l'erreur) pour
+    illustrer les limites du module dans le rapport de tests."""
     p = parametres or ParametresVision()
     avec, detectes, types_ok = 0, 0, 0
     sans, fausses_alertes = 0, 0
     a_verifier = 0
+    erreurs: list[dict] = []
     for i in range(n):
         g = graine + i
         if i % 4 == 0:
@@ -29,8 +33,12 @@ def evaluer(n: int = 40, graine: int = 1000, parametres: ParametresVision | None
             sans += 1
             if r.statut != ANALYSEE:
                 a_verifier += 1
+                erreurs.append({"graine": g, "erreur": "abstention", "attendu": "aucune dégradation",
+                                "raisons": r.raisons})
             elif any(reg.confiance >= p.confiance_min for reg in r.regions):
                 fausses_alertes += 1
+                erreurs.append({"graine": g, "erreur": "fausse_alerte", "attendu": "aucune dégradation",
+                                "obtenu": [reg.type for reg in r.regions if reg.confiance >= p.confiance_min]})
             continue
         t = TYPES_TESTES[i % 3]
         zone = s.generer_zone(g, nouvelles=[(t, None, 1.0)])
@@ -39,11 +47,19 @@ def evaluer(n: int = 40, graine: int = 1000, parametres: ParametresVision | None
         avec += 1
         if r.statut != ANALYSEE:
             a_verifier += 1
+            erreurs.append({"graine": g, "erreur": "abstention", "attendu": t, "raisons": r.raisons})
             continue
         meilleure = max(r.regions, key=lambda reg: s.iou(reg.bbox_entree, verite["bbox_entree"]), default=None)
-        if meilleure is not None and s.iou(meilleure.bbox_entree, verite["bbox_entree"]) >= 0.3:
+        recouvrement = s.iou(meilleure.bbox_entree, verite["bbox_entree"]) if meilleure is not None else 0.0
+        if recouvrement >= 0.3:
             detectes += 1
             types_ok += int(meilleure.type == t)
+            if meilleure.type != t:
+                erreurs.append({"graine": g, "erreur": "type_incorrect", "attendu": t, "obtenu": meilleure.type,
+                                "gravite": meilleure.gravite, "confiance": round(meilleure.confiance, 2)})
+        else:
+            erreurs.append({"graine": g, "erreur": "non_localisee", "attendu": t,
+                            "regions_trouvees": len(r.regions), "meilleur_iou": round(recouvrement, 2)})
     return {
         "jeu": "synthétique (photos fictives générées)",
         "paires": n,
@@ -55,4 +71,5 @@ def evaluer(n: int = 40, graine: int = 1000, parametres: ParametresVision | None
         "taux_fausses_alertes": round(fausses_alertes / sans, 3) if sans else None,
         "paires_a_verifier": a_verifier,
         "seuil_iou": 0.3,
+        "erreurs": erreurs,
     }
