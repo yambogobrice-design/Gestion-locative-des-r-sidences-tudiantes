@@ -18,6 +18,7 @@ from app.models.enums import (
     TypePaiement,
 )
 from app.models.etat_des_lieux import EtatDesLieux
+from app.models.notification import Notification
 from app.models.paiement import EcheanceLoyer, Paiement
 from app.models.quitus_semestriel import QuitusSemestriel
 from app.models.referentiel import Batiment, Campus, Chambre
@@ -39,6 +40,7 @@ __all__ = [
     "GenreBatiment",
     "JournalAudit",
     "NiveauRisque",
+    "Notification",
     "Paiement",
     "Quitus",
     "QuitusSemestriel",

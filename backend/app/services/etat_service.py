@@ -13,6 +13,7 @@ from app.repositories.etat import EtatRepository
 from app.repositories.paiement import PaiementRepository
 from app.schemas.etat import EtatCreate
 from app.services.audit_service import AuditService
+from app.services.notification_service import NotificationService
 
 
 class EtatService:
@@ -22,6 +23,7 @@ class EtatService:
         self.etats = EtatRepository(db)
         self.paiements = PaiementRepository(db)
         self.audit = AuditService(db)
+        self.notifications = NotificationService(db)
 
     def _verifier_perimetre(self, auteur: Utilisateur, attribution) -> None:
         """Le concierge n'agit que sur les attributions de son campus."""
@@ -86,6 +88,15 @@ class EtatService:
         if data.type == TypeEtatDesLieux.ENTREE:
             attribution.cles_remises = True
             attribution.date_entree_effective = data.date_constat.date()
+            # Le tableau de bord de la DSG est notifié de la remise des clés.
+            self.notifications.notifier_roles(
+                [Role.GESTIONNAIRE_DSG, Role.RESPONSABLE_DSG],
+                f"Clés remises à {attribution.demande.etudiant.utilisateur.prenom} "
+                f"{attribution.demande.etudiant.utilisateur.nom} pour la chambre "
+                f"{attribution.chambre.batiment.code}-{attribution.chambre.numero}.",
+                type_="CLES",
+                entite_id=attribution.id,
+            )
         if data.type == TypeEtatDesLieux.SORTIE:
             self._liberer_place(attribution.chambre)
             details["place_liberee"] = True

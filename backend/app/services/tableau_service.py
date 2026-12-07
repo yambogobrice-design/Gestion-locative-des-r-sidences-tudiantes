@@ -4,7 +4,7 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.exceptions import BusinessError
@@ -66,17 +66,45 @@ class TableauService:
                 }
             )
 
+        # Toutes les demandes qui attendent encore une décision de la DSG.
+        statuts_en_attente = (
+            StatutDemande.EN_ATTENTE,
+            StatutDemande.EN_INSTRUCTION,
+            StatutDemande.LISTE_ATTENTE,
+        )
         demandes_en_attente = (
             self.db.scalar(
                 select(func.count())
                 .select_from(DemandeLogement)
                 .where(
                     DemandeLogement.campus_id == campus_id,
-                    DemandeLogement.statut == StatutDemande.EN_ATTENTE,
+                    DemandeLogement.statut.in_(statuts_en_attente),
                 )
             )
             or 0
         )
+
+        # Répartition par type de chambre (simple / double) et maintenance.
+        par_type: dict[str, dict] = {}
+        chambres_en_maintenance = 0
+        for type_chambre, cap, libres, en_maintenance in self.db.execute(
+            select(
+                Chambre.type_chambre,
+                func.coalesce(func.sum(Chambre.capacite), 0),
+                func.coalesce(func.sum(Chambre.places_disponibles), 0),
+                func.sum(case((Chambre.en_maintenance.is_(True), 1), else_=0)),
+            )
+            .select_from(Chambre)
+            .join(Batiment, Chambre.batiment_id == Batiment.id)
+            .where(Batiment.campus_id == campus_id)
+            .group_by(Chambre.type_chambre)
+        ):
+            par_type[type_chambre.value] = {
+                "capacite": int(cap),
+                "places_libres": int(libres),
+                "chambres_en_maintenance": int(en_maintenance),
+            }
+            chambres_en_maintenance += int(en_maintenance)
 
         impayees = self.echeances.impayees(campus_id, au)
         impayees.sort(key=lambda item: item[1], reverse=True)
@@ -109,6 +137,8 @@ class TableauService:
             "places_libres": places_libres,
             "taux_allocation": taux,
             "par_batiment": par_batiment,
+            "par_type": par_type,
+            "chambres_en_maintenance": chambres_en_maintenance,
             "demandes_en_attente": demandes_en_attente,
             "impayes": {
                 "compte": total,

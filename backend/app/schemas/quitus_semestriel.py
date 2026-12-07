@@ -32,6 +32,8 @@ class QuitusSemestrielOut(ORMModel):
     date_decision: datetime | None = None
     paiement_id: uuid.UUID | None = None
     motif: str | None = None
+    # Vrai si l'étudiant a joint une photo de sa preuve de versement.
+    preuve_disponible: bool = False
     # Identité de l'étudiant, utile à l'écran du comptable.
     etudiant_nom: str | None = None
     etudiant_prenom: str | None = None

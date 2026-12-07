@@ -7,10 +7,12 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_roles
 from app.core.database import get_db
+from app.exceptions import BusinessError
 from app.models import Utilisateur
 from app.models.enums import Role, StatutDemande
 from app.schemas.common import Page
 from app.schemas.demande import (
+    DemandeAnnulation,
     DemandeCreate,
     DemandeGestionnaireOut,
     DemandeOut,
@@ -49,13 +51,24 @@ def lister_demandes(
     campus_id: uuid.UUID | None = Query(None),
     statut: StatutDemande | None = Query(None),
     annee_universitaire: str | None = Query(None),
+    # Recherche libre : nom, prénom, matricule ou référence de dossier.
+    recherche: str | None = Query(None, max_length=100),
     page: int = Query(1, ge=1),
     taille: int = Query(20, ge=1, le=100),
-    _: Utilisateur = Depends(require_roles(Role.GESTIONNAIRE_DSG)),
+    user: Utilisateur = Depends(
+        require_roles(Role.GESTIONNAIRE_DSG, Role.RESPONSABLE_DSG, Role.CONCIERGE)
+    ),
     db: Session = Depends(get_db),
 ):
+    # Le concierge ne consulte que les dossiers de son campus (ENF-02).
+    if user.role == Role.CONCIERGE:
+        campus_id = user.campus_id
+        if campus_id is None:
+            raise BusinessError(
+                403, "ACCES_REFUSE", "Aucun campus ne vous est affecté : accès impossible."
+            )
     items, total = DemandeService(db).lister(
-        campus_id, statut, annee_universitaire, page, taille
+        campus_id, statut, annee_universitaire, recherche, page, taille
     )
     return Page[DemandeGestionnaireOut](
         items=[
@@ -83,3 +96,14 @@ def changer_statut(
     return DemandeService(db).changer_statut(
         user, demande_id, body.statut, body.motif
     )
+
+
+@router.post("/{demande_id}/annulation", response_model=DemandeOut)
+def annuler_demande(
+    demande_id: uuid.UUID,
+    body: DemandeAnnulation | None = None,
+    user: Utilisateur = Depends(require_roles(Role.ETUDIANT)),
+    db: Session = Depends(get_db),
+):
+    """L'étudiant retire sa demande (avant validation par la DSG)."""
+    return DemandeService(db).annuler(user, demande_id, body.motif if body else None)

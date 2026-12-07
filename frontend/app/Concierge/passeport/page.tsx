@@ -220,6 +220,9 @@ export default function PasseportSortie() {
   const attribution = etat.attributions.find((a) => a.chambreId === chambreId && a.etudiantId === etudiantId && !a.sortieConstatee);
   const passeport = etat.passeports.find((p) => p.chambreId === chambreId && p.etudiantId === etudiantId && p.statut === "ANALYSE");
   const enCours = etat.passeports.filter((p) => p.statut === "ANALYSE");
+  // Étudiants en chambre (clés remises, sortie non constatée) : sélection directe
+  // sans QR, le dossier reste consultable par la conciergerie pendant l'occupation.
+  const residents = etat.attributions.filter((a) => !a.sortieConstatee && a.clesRemises);
   const nom = (id: string) => nomComplet(etat.etudiants.find((e) => e.id === id));
   const paires = passeport?.attributionUuid ? photos[passeport.attributionUuid] : undefined;
 
@@ -331,6 +334,31 @@ export default function PasseportSortie() {
                   </button>
                 ))}
               </div>
+            )}
+          </Card>
+
+          <Card title="Ou choisir un résident" subtitle="Dossiers en cours à la conciergerie">
+            {residents.length === 0 ? (
+              <p className="text-xs text-base-content/60">Aucun étudiant en chambre.</p>
+            ) : (
+              <ul className="space-y-1">
+                {residents.map((a) => (
+                  <li key={a.uuid}>
+                    <button
+                      className="link link-primary text-sm"
+                      onClick={() => {
+                        setChambreId(a.chambreId);
+                        setEtudiantId(a.etudiantId);
+                        setQr("");
+                        setEnvoye(null);
+                        setReprise(null);
+                      }}
+                    >
+                      {a.chambreId} · {nom(a.etudiantId)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </Card>
 

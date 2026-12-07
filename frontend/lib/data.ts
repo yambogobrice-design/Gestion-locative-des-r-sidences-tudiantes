@@ -13,7 +13,8 @@ export type StatutDemande =
   | "validee"
   | "liste_attente"
   | "attribuee"
-  | "rejetee";
+  | "rejetee"
+  | "annulee";
 
 export interface Batiment {
   code: string;
@@ -46,6 +47,8 @@ export interface QuitusSemestre {
   dateEnvoi: string;
   motif?: string;
   dateDecision?: string;
+  /** Une pièce justificative (reçu) a été jointe au quitus. */
+  preuveDisponible?: boolean;
 }
 
 export interface Etudiant {
@@ -95,6 +98,8 @@ export interface Demande {
   chambreId?: string;
   exceptionnelle?: AttributionExceptionnelle;
   clesRemises?: boolean;
+  /** Dossier d'entrée validé par le concierge (concierge et DSG). */
+  dossierValide?: boolean;
   historique: EvenementHistorique[];
 }
 
@@ -204,6 +209,18 @@ export interface AttributionResume {
   date: string;
   clesRemises: boolean;
   sortieConstatee: boolean;
+  /** Dossier d'entrée validé par le concierge. */
+  dossierValide?: boolean;
+}
+
+/** Notification destinée au profil connecté (cloche, marquage lu). */
+export interface Notification {
+  id: string;
+  type: string;
+  message: string;
+  entite_id: string | null;
+  lu: boolean;
+  cree_le: string;
 }
 
 export interface EtatApplication {
@@ -215,10 +232,11 @@ export interface EtatApplication {
   attestations: Attestation[];
   passeports: Passeport[];
   attributions: AttributionResume[];
+  notifications: Notification[];
 }
 
 export function etatVide(): EtatApplication {
-  return { chambres: [], etudiants: [], demandes: [], paiements: [], etatsDesLieux: [], attestations: [], passeports: [], attributions: [] };
+  return { chambres: [], etudiants: [], demandes: [], paiements: [], etatsDesLieux: [], attestations: [], passeports: [], attributions: [], notifications: [] };
 }
 
 // Montants fictifs, à confirmer avec la DSG et la comptabilité.
@@ -310,6 +328,7 @@ export const LIBELLES_STATUT: Record<StatutDemande, string> = {
   liste_attente: "Liste d'attente",
   attribuee: "Attribuée",
   rejetee: "Rejetée",
+  annulee: "Annulée",
 };
 
 export const TONS_STATUT: Record<StatutDemande, string> = {
@@ -319,6 +338,7 @@ export const TONS_STATUT: Record<StatutDemande, string> = {
   liste_attente: "badge-neutral badge-soft",
   attribuee: "badge-primary",
   rejetee: "badge-error badge-soft",
+  annulee: "badge-neutral badge-soft",
 };
 
 export const LIBELLES_QUITUS: Record<StatutQuitus, string> = {

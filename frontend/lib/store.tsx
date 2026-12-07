@@ -10,6 +10,7 @@ import {
   EtudiantApi,
   ErreurApi,
   MoiApi,
+  NotificationApi,
   QuitusApi,
   RoleApi,
   StatutDemandeApi,
@@ -35,6 +36,7 @@ import {
   EvenementHistorique,
   Gravite,
   LIBELLES_DEGAT,
+  Notification,
   Paiement,
   Passeport,
   QuitusSemestre,
@@ -53,8 +55,8 @@ import {
   semestreVersApi,
 } from "./data";
 
-// L'état des écrans est chargé depuis l'API ResiGest selon le profil connecté ;
-// chaque action (dispatch) appelle l'API puis recharge l'état.
+// L'Ã©tat des Ã©crans est chargÃ© depuis l'API ResiGest selon le profil connectÃ© ;
+// chaque action (dispatch) appelle l'API puis recharge l'Ã©tat.
 
 export interface Session {
   role: Role;
@@ -92,9 +94,14 @@ export type Action =
   | { type: "verifierZone"; passeportId: string; zone: string; paire: number; motif?: string }
   | { type: "reprendrePhotos"; passeportId: string; motif?: string }
   | { type: "envoyerPasseport"; passeportId: string; auteur: string }
-  | { type: "deciderRetenue"; passeportId: string; retenue: number; motif?: string; auteur: string };
+  | { type: "deciderRetenue"; passeportId: string; retenue: number; motif?: string; auteur: string }
+  | { type: "annulerDemande"; demandeId: string; motif?: string }
+  | { type: "joindrePreuve"; quitusId: string; fichier: File }
+  | { type: "validerDossierConcierge"; attributionUuid: string }
+  | { type: "ajouterPhotosEntree"; attributionUuid: string; photos: File[] }
+  | { type: "marquerNotifsLues"; ids?: string[] };
 
-// --- Correspondances entre l'API et les écrans -----------------------------------------
+// --- Correspondances entre l'API et les Ã©crans -----------------------------------------
 
 const ROLES: Record<RoleApi, Role> = {
   ETUDIANT: "etudiant",
@@ -104,7 +111,7 @@ const ROLES: Record<RoleApi, Role> = {
   COMPTABLE: "comptable",
 };
 
-// Une demande clôturée (sortie de la résidence) reste affichée comme attribuée.
+// Une demande clÃ´turÃ©e (sortie de la rÃ©sidence) reste affichÃ©e comme attribuÃ©e.
 const STATUTS: Record<StatutDemandeApi, StatutDemande> = {
   EN_ATTENTE: "soumise",
   EN_INSTRUCTION: "en_instruction",
@@ -113,6 +120,7 @@ const STATUTS: Record<StatutDemandeApi, StatutDemande> = {
   ATTRIBUEE: "attribuee",
   REJETEE: "rejetee",
   CLOTUREE: "attribuee",
+  ANNULEE: "annulee",
 };
 
 const STATUTS_API: Partial<Record<StatutDemande, StatutDemandeApi>> = {
@@ -125,12 +133,13 @@ const STATUTS_API: Partial<Record<StatutDemande, StatutDemandeApi>> = {
 const QUITUS: Record<StatutQuitusApi, StatutQuitus> = { EN_ATTENTE: "soumis", VALIDE: "valide", REFUSE: "rejete" };
 
 const ACTION_STATUT: Record<StatutDemande, string> = {
-  soumise: "Demande déposée",
+  soumise: "Demande dÃ©posÃ©e",
   en_instruction: "Instruction ouverte",
-  validee: "Demande validée",
+  validee: "Demande validÃ©e",
   liste_attente: "Mise en liste d'attente",
-  attribuee: "Chambre attribuée",
-  rejetee: "Demande rejetée",
+  attribuee: "Chambre attribuÃ©e",
+  rejetee: "Demande rejetÃ©e",
+  annulee: "Demande annulÃ©e",
 };
 
 const versType = (t: "SIMPLE" | "DOUBLE"): TypeChambre => (t === "SIMPLE" ? "simple" : "double");
@@ -157,16 +166,17 @@ function versQuitus(q: QuitusApi): QuitusSemestre {
     semestre: semestreDepuisApi(q.semestre),
     reference: q.reference_versement,
     montantDeclare: declare,
-    // L'API ne reçoit pas le relevé bancaire : le comptable rapproche lui-même le montant
-    // déclaré ; l'écran le reprend comme montant retrouvé.
+    // L'API ne reÃ§oit pas le relevÃ© bancaire : le comptable rapproche lui-mÃªme le montant
+    // dÃ©clarÃ© ; l'Ã©cran le reprend comme montant retrouvÃ©.
     montantRapproche: declare,
     dateEnvoi: q.date_soumission,
     motif: q.motif ?? undefined,
     dateDecision: q.date_decision ?? undefined,
+    preuveDisponible: q.preuve_disponible,
   };
 }
 
-/** Dernier quitus de chaque étudiant (la liste de l'API est triée du plus récent au plus ancien). */
+/** Dernier quitus de chaque Ã©tudiant (la liste de l'API est triÃ©e du plus rÃ©cent au plus ancien). */
 function derniersQuitus(quitus: QuitusApi[]): Map<string, QuitusApi> {
   const parEtudiant = new Map<string, QuitusApi>();
   for (const q of quitus) if (!parEtudiant.has(q.etudiant_id)) parEtudiant.set(q.etudiant_id, q);
@@ -181,8 +191,8 @@ function versEtudiant(e: EtudiantApi, quitus?: QuitusApi): Etudiant {
     nom: e.nom,
     prenom: e.prenom,
     sexe: e.sexe ?? "M",
-    // Filière et téléphone ne sont pas gérés par l'API ResiGest.
-    filiere: "—",
+    // FiliÃ¨re et tÃ©lÃ©phone ne sont pas gÃ©rÃ©s par l'API ResiGest.
+    filiere: "â€”",
     email: e.email,
     telephone: "",
     autorisationAcces: e.autorisation_acces_valide,
@@ -199,14 +209,14 @@ function versDemande(d: DemandeApi, etudiants: Etudiant[]): Demande {
   const etu = etudiants.find((e) => e.id === d.etudiant_id);
   const statut = STATUTS[d.statut];
   const h = (date: string, action: string, auteur: string): EvenementHistorique => ({ date, action, auteur });
-  const historique = [h(d.date_depot, d.renouvellement ? "Demande déposée (renouvellement)" : "Demande déposée", etu ? nomComplet(etu) : "Étudiant")];
-  // L'API conserve la dernière décision (date et motif) : l'historique en est reconstitué.
+  const historique = [h(d.date_depot, d.renouvellement ? "Demande dÃ©posÃ©e (renouvellement)" : "Demande dÃ©posÃ©e", etu ? nomComplet(etu) : "Ã‰tudiant")];
+  // L'API conserve la derniÃ¨re dÃ©cision (date et motif) : l'historique en est reconstituÃ©.
   if (d.date_decision && statut !== "soumise") {
-    const libelle = statut === "attribuee" ? "Demande validée" : ACTION_STATUT[statut];
+    const libelle = statut === "attribuee" ? "Demande validÃ©e" : ACTION_STATUT[statut];
     historique.push(h(d.date_decision, libelle + (d.motif ? ` : ${d.motif}` : ""), "DSG"));
   }
-  if (d.chambre_libelle) historique.push(h(d.date_decision ?? d.date_depot, `Chambre ${d.chambre_libelle} attribuée`, "DSG"));
-  if (d.cles_remises) historique.push(h(historique[historique.length - 1].date, "Clés remises, état des lieux d'entrée réalisé", "Concierge"));
+  if (d.chambre_libelle) historique.push(h(d.date_decision ?? d.date_depot, `Chambre ${d.chambre_libelle} attribuÃ©e`, "DSG"));
+  if (d.cles_remises) historique.push(h(historique[historique.length - 1].date, "ClÃ©s remises, Ã©tat des lieux d'entrÃ©e rÃ©alisÃ©", "Concierge"));
   return {
     id: d.reference_suivi,
     uuid: d.id,
@@ -234,7 +244,7 @@ function versPaiement(l: SuiviApi): Paiement {
     attributionUuid: l.attribution_id,
     chambre: l.chambre,
     nature: l.nature === "LOYER" ? "loyer" : "caution",
-    semestre: periode ? semestreDepuisApi(periode) : "À l'attribution",
+    semestre: periode ? semestreDepuisApi(periode) : "Ã€ l'attribution",
     periode,
     montant: montant(l.montant_du),
     reste: montant(l.solde),
@@ -255,10 +265,11 @@ function versAttribution(a: AttributionApi): AttributionResume {
     date: a.date_attribution,
     clesRemises: a.cles_remises,
     sortieConstatee: a.sortie_constatee,
+    dossierValide: a.dossier_valide,
   };
 }
 
-/** Demande reconstituée à partir d'une attribution (le concierge ne lit pas les demandes). */
+/** Demande reconstituÃ©e Ã  partir d'une attribution (le concierge ne lit pas les demandes). */
 function demandeDepuisAttribution(a: AttributionApi): Demande {
   const chambre = libelleChambre(a);
   return {
@@ -275,12 +286,13 @@ function demandeDepuisAttribution(a: AttributionApi): Demande {
     statut: "attribuee",
     chambreId: chambre,
     clesRemises: a.cles_remises,
-    historique: [{ date: a.date_attribution, action: `Chambre ${chambre} attribuée`, auteur: "DSG" }],
+    dossierValide: a.dossier_valide,
+    historique: [{ date: a.date_attribution, action: `Chambre ${chambre} attribuÃ©e`, auteur: "DSG" }],
   };
 }
 
 function versAttestation(a: AttestationApi): Attestation {
-  return { id: a.numero_attestation, etudiantId: a.etudiant_id, annee: a.annee_concernee, date: a.date_delivrance, auteur: "Comptabilité" };
+  return { id: a.numero_attestation, etudiantId: a.etudiant_id, annee: a.annee_concernee, date: a.date_delivrance, auteur: "ComptabilitÃ©" };
 }
 
 const TYPES_DEGAT = Object.keys(LIBELLES_DEGAT) as TypeDegat[];
@@ -290,21 +302,21 @@ function libelleCorrection(c: Record<string, unknown>): string {
   const zone = ZONES[String(c.zone)] ?? String(c.zone ?? "");
   switch (c.action) {
     case "CONFIRMER":
-      return `Constat ${id} confirmé`;
+      return `Constat ${id} confirmÃ©`;
     case "REJETER":
-      return `Constat ${id} écarté${c.commentaire ? ` : ${c.commentaire}` : ""}`;
+      return `Constat ${id} Ã©cartÃ©${c.commentaire ? ` : ${c.commentaire}` : ""}`;
     case "MODIFIER":
-      return `Constat ${id} corrigé`;
+      return `Constat ${id} corrigÃ©`;
     case "AJOUTER":
-      return `Dégradation ajoutée sur place (${zone})`;
+      return `DÃ©gradation ajoutÃ©e sur place (${zone})`;
     case "VALIDER_ZONE":
-      return `Zone ${zone} contrôlée sur place${c.commentaire ? ` : ${c.commentaire}` : ""}`;
+      return `Zone ${zone} contrÃ´lÃ©e sur place${c.commentaire ? ` : ${c.commentaire}` : ""}`;
     default:
       return String(c.action ?? "Correction");
   }
 }
 
-/** Analyse visuelle de l'API vers le passeport des écrans ; null pour une analyse rejetée. */
+/** Analyse visuelle de l'API vers le passeport des Ã©crans ; null pour une analyse rejetÃ©e. */
 function versPasseport(a: AnalyseApi, attributions: AttributionResume[]): Passeport | null {
   const attribution = attributions.find((x) => x.uuid === a.attribution_id);
   if (!attribution || a.statut === "REJETEE") return null;
@@ -319,20 +331,20 @@ function versPasseport(a: AnalyseApi, attributions: AttributionResume[]): Passep
     corrigeParConcierge: c.corrige_par_concierge,
     montant: montant(c.montant_fcfa),
     paire: c.paire ?? undefined,
-    // Sur un constat écarté, le motif du concierge prime sur l'explication de l'analyse.
+    // Sur un constat Ã©cartÃ©, le motif du concierge prime sur l'explication de l'analyse.
     motif: (c.statut === "REJETE" && c.commentaire_concierge) || c.motif || undefined,
   }));
   const trace: EvenementHistorique[] = [
-    { date: a.date_creation, action: `Photos d'entrée et de sortie analysées (${a.version_methode}) : ${constats.length} constat(s)`, auteur: "Concierge" },
+    { date: a.date_creation, action: `Photos d'entrÃ©e et de sortie analysÃ©es (${a.version_methode}) : ${constats.length} constat(s)`, auteur: "Concierge" },
     ...a.historique_corrections.map((c) => ({ date: a.date_maj, action: libelleCorrection(c), auteur: "Concierge" })),
   ];
-  if (attribution.sortieConstatee) trace.push({ date: a.date_maj, action: "Proposition envoyée à la DSG, place libérée", auteur: "Concierge" });
+  if (attribution.sortieConstatee) trace.push({ date: a.date_maj, action: "Proposition envoyÃ©e Ã  la DSG, place libÃ©rÃ©e", auteur: "Concierge" });
   const validee = a.statut === "VALIDEE";
   const retenueValidee = montant(a.retenue_validee_fcfa);
   if (validee) {
     trace.push({
       date: a.date_maj,
-      action: `Retenue validée : ${formatFCFA(retenueValidee)}${a.motif_decision ? ` (motif : ${a.motif_decision})` : ""}`,
+      action: `Retenue validÃ©e : ${formatFCFA(retenueValidee)}${a.motif_decision ? ` (motif : ${a.motif_decision})` : ""}`,
       auteur: "Gestionnaire DSG",
     });
   }
@@ -345,7 +357,7 @@ function versPasseport(a: AnalyseApi, attributions: AttributionResume[]): Passep
     dateAnalyse: a.date_creation,
     caution: montant(a.caution_fcfa),
     constats,
-    // Proposée à la DSG une fois la sortie enregistrée par le concierge.
+    // ProposÃ©e Ã  la DSG une fois la sortie enregistrÃ©e par le concierge.
     statut: validee ? "VALIDEE" : a.statut === "PROPOSEE" && attribution.sortieConstatee ? "PROPOSITION" : "ANALYSE",
     decision: validee ? { retenue: retenueValidee, motif: a.motif_decision ?? undefined, auteur: "Gestionnaire DSG", date: a.date_maj } : undefined,
     trace,
@@ -382,10 +394,11 @@ async function listeSimple<T>(chemin: string): Promise<T[]> {
 async function chargerEtat(session: Session): Promise<EtatApplication> {
   const etat = etatVide();
   if (session.role === "etudiant") {
-    const [demandes, quitus, lignes] = await Promise.all([
+    const [demandes, quitus, lignes, notifs] = await Promise.all([
       lister<DemandeApi>("/demandes/miennes?taille=100"),
       lister<QuitusApi>("/quitus-semestriels?taille=100"),
       suivi(),
+      listeSimple<NotificationApi>("/notifications"),
     ]);
     const m = session.moi;
     const dernier = quitus[0];
@@ -396,7 +409,7 @@ async function chargerEtat(session: Session): Promise<EtatApplication> {
         nom: m.nom,
         prenom: m.prenom,
         sexe: m.sexe ?? "M",
-        filiere: "—",
+        filiere: "â€”",
         email: m.email ?? "",
         telephone: "",
         autorisationAcces: !!m.autorisation_acces_valide,
@@ -406,7 +419,7 @@ async function chargerEtat(session: Session): Promise<EtatApplication> {
     ];
     etat.demandes = demandes.map((d) => versDemande(d, etat.etudiants));
     etat.paiements = lignes.map(versPaiement);
-    // L'étudiant ne lit pas les chambres : sa chambre est reprise de la demande attribuée.
+    // L'Ã©tudiant ne lit pas les chambres : sa chambre est reprise de la demande attribuÃ©e.
     etat.chambres = demandes
       .filter((d) => d.statut === "ATTRIBUEE" && d.chambre_libelle)
       .map((d) => {
@@ -414,46 +427,52 @@ async function chargerEtat(session: Session): Promise<EtatApplication> {
         const type = versType(d.type_chambre_souhaite);
         return { id: d.chambre_libelle!, batiment, numero, type, capacite: type === "double" ? 2 : 1, occupants: [m.id], etat: "disponible" as const };
       });
+    etat.notifications = notifs.map((n) => ({ id: n.id, type: n.type, message: n.message, entite_id: n.entite_id, lu: n.lu, cree_le: n.cree_le }));
     return etat;
   }
 
   if (session.role === "comptable") {
-    const [etudiants, quitus, lignes, attestations] = await Promise.all([
+    const [etudiants, quitus, lignes, attestations, notifs] = await Promise.all([
       lister<EtudiantApi>("/etudiants?taille=500"),
       lister<QuitusApi>("/quitus-semestriels?taille=100"),
       suivi(),
       listeSimple<AttestationApi>("/attestations"),
+      listeSimple<NotificationApi>("/notifications"),
     ]);
     const derniers = derniersQuitus(quitus);
     etat.etudiants = etudiants.map((e) => versEtudiant(e, derniers.get(e.id)));
     etat.paiements = lignes.map(versPaiement);
     etat.attestations = attestations.map(versAttestation);
+    etat.notifications = notifs.map((n) => ({ id: n.id, type: n.type, message: n.message, entite_id: n.entite_id, lu: n.lu, cree_le: n.cree_le }));
     return etat;
   }
 
   if (session.role === "concierge") {
-    const [chambres, etudiants, attributions, analyses] = await Promise.all([
+    const [chambres, etudiants, attributions, analyses, notifs] = await Promise.all([
       lister<ChambreApi>("/chambres?taille=100"),
       lister<EtudiantApi>("/etudiants?taille=500"),
       lister<AttributionApi>("/attributions?actives=true&taille=100"),
       listeSimple<AnalyseApi>("/analyses-visuelles"),
+      listeSimple<NotificationApi>("/notifications"),
     ]);
     etat.chambres = chambres.map(versChambre);
     etat.etudiants = etudiants.map((e) => versEtudiant(e));
     etat.attributions = attributions.map(versAttribution);
     etat.demandes = attributions.filter((a) => !a.sortie_constatee).map(demandeDepuisAttribution);
     etat.passeports = analyses.map((a) => versPasseport(a, etat.attributions)).filter((p): p is Passeport => p !== null);
+    etat.notifications = notifs.map((n) => ({ id: n.id, type: n.type, message: n.message, entite_id: n.entite_id, lu: n.lu, cree_le: n.cree_le }));
     return etat;
   }
 
   // Gestionnaire ou responsable DSG
-  const [chambres, etudiants, demandes, lignes, attributions, analyses] = await Promise.all([
+  const [chambres, etudiants, demandes, lignes, attributions, analyses, notifs] = await Promise.all([
     lister<ChambreApi>("/chambres?taille=100"),
     lister<EtudiantApi>("/etudiants?taille=500"),
     lister<DemandeApi>("/demandes?taille=100"),
     suivi(),
     lister<AttributionApi>("/attributions?taille=100"),
     listeSimple<AnalyseApi>("/analyses-visuelles"),
+    listeSimple<NotificationApi>("/notifications"),
   ]);
   etat.chambres = chambres.map(versChambre);
   etat.etudiants = etudiants.map((e) => versEtudiant(e));
@@ -461,21 +480,22 @@ async function chargerEtat(session: Session): Promise<EtatApplication> {
   etat.paiements = lignes.map(versPaiement);
   etat.attributions = attributions.map(versAttribution);
   etat.passeports = analyses.map((a) => versPasseport(a, etat.attributions)).filter((p): p is Passeport => p !== null);
-  // Date de fin des occupations exceptionnelles, affichée sur la fiche de la chambre
+  etat.notifications = notifs.map((n) => ({ id: n.id, type: n.type, message: n.message, entite_id: n.entite_id, lu: n.lu, cree_le: n.cree_le }));
+  // Date de fin des occupations exceptionnelles, affichÃ©e sur la fiche de la chambre
   for (const a of attributions) {
     if (!a.date_sortie_prevue) continue;
     const d = etat.demandes.find((x) => x.uuid === a.demande_id);
-    if (d) d.exceptionnelle = { debut: formatDate(a.date_attribution), fin: formatDate(a.date_sortie_prevue), autorisePar: "personne habilitée" };
+    if (d) d.exceptionnelle = { debut: formatDate(a.date_attribution), fin: formatDate(a.date_sortie_prevue), autorisePar: "personne habilitÃ©e" };
   }
   return etat;
 }
 
-// --- Actions métier -------------------------------------------------------------------
+// --- Actions mÃ©tier -------------------------------------------------------------------
 
 const maintenant = () => new Date().toISOString().slice(0, 19);
 const texteEdl = (edl: { etat: EtatDesLieux["etat"]; observations: string }) =>
-  `État général : ${edl.etat === "degrade" ? "dégradé" : edl.etat}.${edl.observations ? ` ${edl.observations}` : ""}`;
-/** « 30/06/2027 » (écran) ou « 2027-06-30 » vers le format ISO de l'API. */
+  `Ã‰tat gÃ©nÃ©ral : ${edl.etat === "degrade" ? "dÃ©gradÃ©" : edl.etat}.${edl.observations ? ` ${edl.observations}` : ""}`;
+/** Â« 30/06/2027 Â» (Ã©cran) ou Â« 2027-06-30 Â» vers le format ISO de l'API. */
 const dateIso = (d: string) => (/^\d{2}\/\d{2}\/\d{4}$/.test(d) ? d.split("/").reverse().join("-") : d);
 
 function introuvable(objet: string): never {
@@ -492,7 +512,7 @@ async function executer(action: Action, etat: EtatApplication): Promise<void> {
   switch (action.type) {
     case "decider": {
       const d = etat.demandes.find((x) => x.id === action.demandeId) ?? introuvable("Demande");
-      const statut = STATUTS_API[action.statut] ?? introuvable("Décision");
+      const statut = STATUTS_API[action.statut] ?? introuvable("DÃ©cision");
       await appelApi(`/demandes/${d.uuid}/statut`, { methode: "PATCH", corps: { statut, motif: action.motif ?? null } });
       return;
     }
@@ -500,7 +520,7 @@ async function executer(action: Action, etat: EtatApplication): Promise<void> {
       const d = etat.demandes.find((x) => x.id === action.demandeId) ?? introuvable("Demande");
       const c = etat.chambres.find((x) => x.id === action.chambreId) ?? introuvable("Chambre");
       const etu = etat.etudiants.find((x) => x.id === d.etudiantId);
-      // Une demande en liste d'attente est d'abord validée, puis attribuée.
+      // Une demande en liste d'attente est d'abord validÃ©e, puis attribuÃ©e.
       if (d.statut === "liste_attente") {
         await appelApi(`/demandes/${d.uuid}/statut`, { methode: "PATCH", corps: { statut: "VALIDEE", motif: null } });
       }
@@ -556,7 +576,7 @@ async function executer(action: Action, etat: EtatApplication): Promise<void> {
       await appelApi("/attestations", { methode: "POST", corps: { etudiant_id: action.etudiantId, annee_concernee: action.annee } });
       return;
     case "validerPaiement": {
-      const p = etat.paiements.find((x) => x.id === action.paiementId) ?? introuvable("Échéance");
+      const p = etat.paiements.find((x) => x.id === action.paiementId) ?? introuvable("Ã‰chÃ©ance");
       await appelApi("/paiements", {
         methode: "POST",
         corps: {
@@ -605,13 +625,13 @@ async function executer(action: Action, etat: EtatApplication): Promise<void> {
       return;
     }
     case "reprendrePhotos": {
-      // L'analyse est close côté API ; une nouvelle prise de photos devient possible.
+      // L'analyse est close cÃ´tÃ© API ; une nouvelle prise de photos devient possible.
       const p = passeport(etat, action.passeportId);
       await appelApi(`/analyses-visuelles/${p.uuid}/abandon`, { methode: "POST", corps: { motif: action.motif ?? null } });
       return;
     }
     case "envoyerPasseport": {
-      // L'état des lieux de sortie libère la place ; la proposition part alors à la DSG.
+      // L'Ã©tat des lieux de sortie libÃ¨re la place ; la proposition part alors Ã  la DSG.
       const p = passeport(etat, action.passeportId);
       const a = etat.attributions.find((x) => x.uuid === p.attributionUuid) ?? introuvable("Attribution");
       if (a.sortieConstatee) return;
@@ -621,7 +641,7 @@ async function executer(action: Action, etat: EtatApplication): Promise<void> {
         corps: {
           type: "SORTIE",
           date_constat: maintenant(),
-          observations: `État général : ${nouvelles ? "dégradé" : "bon"}. Passeport ${p.id} : ${nouvelles} dégradation(s) retenue(s).`,
+          observations: `Ã‰tat gÃ©nÃ©ral : ${nouvelles ? "dÃ©gradÃ©" : "bon"}. Passeport ${p.id} : ${nouvelles} dÃ©gradation(s) retenue(s).`,
         },
       });
       return;
@@ -639,6 +659,29 @@ async function executer(action: Action, etat: EtatApplication): Promise<void> {
       });
       return;
     }
+    case "annulerDemande": {
+      const d = etat.demandes.find((x) => x.id === action.demandeId) ?? introuvable("Demande");
+      await appelApi(`/demandes/${d.uuid}/annulation`, { methode: "POST", corps: { motif: action.motif ?? null } });
+      return;
+    }
+    case "joindrePreuve": {
+      const f = new FormData();
+      f.append("fichier", action.fichier);
+      await appelApi(`/quitus-semestriels/${action.quitusId}/preuve-paiement`, { methode: "POST", formulaire: f });
+      return;
+    }
+    case "validerDossierConcierge":
+      await appelApi(`/attributions/${action.attributionUuid}/validation-dossier`, { methode: "POST", corps: {} });
+      return;
+    case "ajouterPhotosEntree": {
+      const f = new FormData();
+      for (const photo of action.photos) f.append("photos", photo);
+      await appelApi(`/attributions/${action.attributionUuid}/photos-entree`, { methode: "POST", formulaire: f });
+      return;
+    }
+    case "marquerNotifsLues":
+      await appelApi("/notifications/lues", { methode: "POST", corps: { ids: action.ids ?? null } });
+      return;
   }
 }
 
@@ -646,7 +689,7 @@ async function executer(action: Action, etat: EtatApplication): Promise<void> {
 
 interface ContexteValeur {
   etat: EtatApplication;
-  /** Exécute l'action sur l'API puis recharge l'état ; renvoie false en cas d'erreur (affichée). */
+  /** ExÃ©cute l'action sur l'API puis recharge l'Ã©tat ; renvoie false en cas d'erreur (affichÃ©e). */
   dispatch: (action: Action) => Promise<boolean>;
   session: Session | null;
   pret: boolean;
@@ -657,7 +700,7 @@ interface ContexteValeur {
   recharger: () => Promise<void>;
   connecter: (identifiant: string, motDePasse: string) => Promise<Session>;
   deconnecter: () => void;
-  /** Demande à pré-sélectionner sur l'écran d'attribution (non persistée). */
+  /** Demande Ã  prÃ©-sÃ©lectionner sur l'Ã©cran d'attribution (non persistÃ©e). */
   demandeCiblee: string | null;
   ciblerDemande: (id: string | null) => void;
 }
@@ -729,7 +772,7 @@ export function ResiGestProvider({ children }: { children: React.ReactNode }) {
     if (sessionRef.current) await charger(sessionRef.current);
   }, [charger]);
 
-  // Reprise de la session au chargement de la page (jeton conservé dans le navigateur)
+  // Reprise de la session au chargement de la page (jeton conservÃ© dans le navigateur)
   useEffect(() => {
     let annule = false;
     (async () => {
@@ -795,7 +838,7 @@ export function ResiGestProvider({ children }: { children: React.ReactNode }) {
           <div role="alert" className="alert alert-error max-w-md">
             <span>{erreur}</span>
             <button className="btn btn-ghost btn-xs" onClick={effacerErreur} aria-label="Fermer">
-              ✕
+              âœ•
             </button>
           </div>
         </div>
@@ -806,7 +849,7 @@ export function ResiGestProvider({ children }: { children: React.ReactNode }) {
 
 export function useResiGest() {
   const ctx = useContext(Contexte);
-  if (!ctx) throw new Error("useResiGest doit être utilisé dans <ResiGestProvider>");
+  if (!ctx) throw new Error("useResiGest doit Ãªtre utilisÃ© dans <ResiGestProvider>");
   return ctx;
 }
 
@@ -814,3 +857,4 @@ export function useEtudiant(id?: string) {
   const { etat } = useResiGest();
   return etat.etudiants.find((e) => e.id === id);
 }
+

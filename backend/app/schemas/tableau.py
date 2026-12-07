@@ -16,6 +16,12 @@ class BatimentStatOut(ORMModel):
     places_libres: int
 
 
+class TypeChambreStatOut(BaseModel):
+    capacite: int
+    places_libres: int
+    chambres_en_maintenance: int = 0
+
+
 class ImpayeOut(ORMModel):
     etudiant_id: uuid.UUID
     matricule: str
@@ -44,3 +50,6 @@ class TableauBordOut(BaseModel):
     par_batiment: list[BatimentStatOut]
     demandes_en_attente: int
     impayes: ImpayesOut
+    # Ajouts du tableau de bord étendu (statistiques par type et maintenance).
+    par_type: dict[str, TypeChambreStatOut] = {}
+    chambres_en_maintenance: int = 0

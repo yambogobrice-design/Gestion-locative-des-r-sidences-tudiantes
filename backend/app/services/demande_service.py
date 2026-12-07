@@ -9,12 +9,18 @@ from sqlalchemy.orm import Session
 
 from app.exceptions import BusinessError
 from app.models import DemandeLogement, Etudiant, QuitusSemestriel, Utilisateur
-from app.models.enums import ActionAudit, StatutDemande, StatutQuitusSemestriel
+from app.models.enums import (
+    ActionAudit,
+    Role,
+    StatutDemande,
+    StatutQuitusSemestriel,
+)
 from app.models.referentiel import utcnow
 from app.repositories.campus import CampusRepository
 from app.repositories.demande import DemandeRepository
 from app.schemas.demande import DemandeCreate
 from app.services.audit_service import AuditService
+from app.services.notification_service import NotificationService
 
 # Décisions possibles du gestionnaire selon le statut courant de la demande.
 TRANSITIONS: dict[StatutDemande, set[StatutDemande]] = {
@@ -36,6 +42,13 @@ TRANSITIONS: dict[StatutDemande, set[StatutDemande]] = {
     },
 }
 
+# Statuts dans lesquels l'étudiant peut encore retirer sa demande.
+STATUTS_ANNULEBLES = {
+    StatutDemande.EN_ATTENTE,
+    StatutDemande.EN_INSTRUCTION,
+    StatutDemande.LISTE_ATTENTE,
+}
+
 
 class DemandeService:
     def __init__(self, db: Session) -> None:
@@ -43,6 +56,7 @@ class DemandeService:
         self.demandes = DemandeRepository(db)
         self.campus = CampusRepository(db)
         self.audit = AuditService(db)
+        self.notifications = NotificationService(db)
 
     def deposer(
         self, etudiant_user: Utilisateur, data: DemandeCreate
@@ -106,6 +120,14 @@ class DemandeService:
             etudiant_user.id, ActionAudit.CREATION, "demande_logement", demande.id,
             {"reference_suivi": demande.reference_suivi},
         )
+        # La DSG est avertie qu'un nouveau dossier attend son instruction.
+        self.notifications.notifier_roles(
+            [Role.GESTIONNAIRE_DSG, Role.RESPONSABLE_DSG],
+            f"Nouvelle demande de {etudiant_user.prenom} {etudiant_user.nom} "
+            f"({demande.reference_suivi}).",
+            type_="DEMANDE",
+            entite_id=demande.id,
+        )
         self.db.commit()
         return demande
 
@@ -154,6 +176,7 @@ class DemandeService:
         campus_id: uuid.UUID | None,
         statut: StatutDemande | None,
         annee_universitaire: str | None,
+        recherche: str | None,
         page: int,
         taille: int,
     ):
@@ -161,10 +184,54 @@ class DemandeService:
             campus_id=campus_id,
             statut=statut,
             annee_universitaire=annee_universitaire,
+            recherche=recherche,
             page=page,
             taille=taille,
             avec_etudiant=True,  # la réponse affiche nom, prénom et matricule
         )
+
+    def annuler(
+        self,
+        etudiant_user: Utilisateur,
+        demande_id: uuid.UUID,
+        motif: str | None,
+    ) -> DemandeLogement:
+        """L'étudiant retire sa propre demande tant qu'aucune chambre n'est attribuée."""
+        demande = self.demandes.get(demande_id)
+        if demande is None:
+            raise BusinessError(404, "DEMANDE_INTROUVABLE", "Demande inconnue.")
+        if demande.etudiant_id != etudiant_user.id:
+            raise BusinessError(
+                403,
+                "ACCES_REFUSE",
+                "Vous ne pouvez annuler que vos propres demandes.",
+            )
+        if demande.statut not in STATUTS_ANNULEBLES:
+            raise BusinessError(
+                409,
+                "TRANSITION_INVALIDE",
+                "Cette demande ne peut plus être annulée "
+                "(elle est déjà validée, attribuée ou clôturée).",
+            )
+        demande.statut = StatutDemande.ANNULEE
+        demande.motif = (motif or "").strip() or "Annulée par l'étudiant."
+        demande.date_decision = utcnow()
+        self.audit.log(
+            etudiant_user.id,
+            ActionAudit.MODIFICATION,
+            "demande_logement",
+            demande.id,
+            {"statut": StatutDemande.ANNULEE.value, "motif": demande.motif},
+        )
+        self.notifications.notifier_roles(
+            [Role.GESTIONNAIRE_DSG, Role.RESPONSABLE_DSG],
+            f"Demande annulée par {etudiant_user.prenom} {etudiant_user.nom} "
+            f"({demande.reference_suivi}).",
+            type_="DEMANDE",
+            entite_id=demande.id,
+        )
+        self.db.commit()
+        return demande
 
     def changer_statut(
         self,
@@ -203,6 +270,19 @@ class DemandeService:
             "demande_logement",
             demande.id,
             {"statut": nouveau.value, "motif": motif},
+        )
+        # L'étudiant suit la décision de la DSG sur son espace.
+        libelles = {
+            StatutDemande.EN_INSTRUCTION: "prise en charge par la DSG",
+            StatutDemande.VALIDEE: "validée par la DSG",
+            StatutDemande.REJETEE: "rejetée par la DSG",
+            StatutDemande.LISTE_ATTENTE: "placée en liste d'attente",
+        }
+        message = f"Votre demande {demande.reference_suivi} a été {libelles.get(nouveau, nouveau.value)}."
+        if motif:
+            message += f" Motif : {motif}"
+        self.notifications.notifier_etudiant(
+            demande.etudiant_id, message, type_="DEMANDE"
         )
         self.db.commit()
         return demande

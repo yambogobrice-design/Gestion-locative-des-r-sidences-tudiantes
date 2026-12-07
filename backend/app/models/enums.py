@@ -25,7 +25,8 @@ class StatutChambre(str, enum.Enum):
 
 
 class StatutDemande(str, enum.Enum):
-    """EN_INSTRUCTION et LISTE_ATTENTE : étapes d'instruction affichées par les écrans DSG."""
+    """EN_INSTRUCTION et LISTE_ATTENTE : étapes d'instruction affichées par les écrans DSG.
+    ANNULEE : retirée par l'étudiant lui-même avant toute attribution."""
 
     EN_ATTENTE = "EN_ATTENTE"
     EN_INSTRUCTION = "EN_INSTRUCTION"
@@ -33,6 +34,7 @@ class StatutDemande(str, enum.Enum):
     VALIDEE = "VALIDEE"
     ATTRIBUEE = "ATTRIBUEE"
     REJETEE = "REJETEE"
+    ANNULEE = "ANNULEE"
     CLOTUREE = "CLOTUREE"
 
 

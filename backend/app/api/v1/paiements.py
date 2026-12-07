@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_roles
 from app.core.database import get_db
-from app.models import Utilisateur
+from app.exceptions import BusinessError
+from app.models import Paiement, Utilisateur
 from app.models.enums import Role
 from app.schemas.paiement import PaiementCreate, PaiementOut, SuiviPaiementOut
 from app.services.paiement_service import PaiementService
@@ -50,9 +51,20 @@ def suivre_paiements(
 @router.get("/{paiement_id}/recu")
 def telecharger_recu(
     paiement_id: uuid.UUID,
-    user: Utilisateur = Depends(require_roles(Role.COMPTABLE)),
+    user: Utilisateur = Depends(
+        require_roles(Role.COMPTABLE, Role.GESTIONNAIRE_DSG, Role.RESPONSABLE_DSG, Role.ETUDIANT)
+    ),
     db: Session = Depends(get_db),
 ):
+    # L'étudiant ne télécharge que ses propres reçus (ENF-02).
+    if user.role == Role.ETUDIANT:
+        paiement = db.get(Paiement, paiement_id)
+        if paiement is None:
+            raise BusinessError(404, "PAIEMENT_INTROUVABLE", "Paiement inconnu.")
+        if paiement.etudiant_id != user.id:
+            raise BusinessError(
+                403, "ACCES_REFUSE", "Ce reçu ne vous appartient pas."
+            )
     chemin = PaiementService(db).obtenir_recu(user, paiement_id)
     return FileResponse(
         chemin,

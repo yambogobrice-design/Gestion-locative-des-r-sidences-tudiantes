@@ -41,7 +41,7 @@ class DemandeLogement(Base):
     __table_args__ = (
         CheckConstraint(
             "statut IN ('EN_ATTENTE', 'EN_INSTRUCTION', 'LISTE_ATTENTE', 'VALIDEE', "
-            "'ATTRIBUEE', 'REJETEE', 'CLOTUREE')",
+            "'ATTRIBUEE', 'REJETEE', 'ANNULEE', 'CLOTUREE')",
             name="ck_demande_statut",
         ),
         # Une seule demande active par étudiant et année universitaire (MLD §5.2).
@@ -124,6 +124,9 @@ class Attribution(Base):
     date_sortie_prevue: Mapped[date | None] = mapped_column(Date, nullable=True)
     cles_remises: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Vrai quand le concierge a réceptionné et validé le dossier (avant l'état
+    # des lieux d'entrée et la remise des clés). La DSG en est notifiée.
+    dossier_valide: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     demande: Mapped[DemandeLogement] = relationship(back_populates="attribution")
     chambre: Mapped["Chambre"] = relationship(back_populates="attributions")

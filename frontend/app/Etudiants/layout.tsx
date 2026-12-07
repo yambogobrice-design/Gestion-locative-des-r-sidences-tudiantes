@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Chargement, useSessionEspace } from "@/Component/AppShell";
+import Cloche from "@/Component/Cloche";
 import Icon, { NomIcone } from "@/Component/Icon";
 import { Pastille2iE } from "@/Component/Logo2iE";
 import { useEtudiant, useResiGest } from "@/lib/store";
@@ -17,12 +18,14 @@ const ONGLETS: { href: string; label: string; icon: NomIcone; actifSur?: string[
 /** Espace étudiant : présentation mobile des maquettes 2 à 4 (en-tête, contenu, onglets en bas). */
 export default function EtudiantsLayout({ children }: LayoutProps<"/Etudiants">) {
   const session = useSessionEspace("etudiant");
-  const { deconnecter } = useResiGest();
+  const { deconnecter, chargement } = useResiGest();
   const etu = useEtudiant(session?.etudiantId);
   const pathname = usePathname();
   const router = useRouter();
 
-  if (!session || !etu) return <Chargement>{children}</Chargement>;
+  // Le spinner ne reste affiché que pendant le chargement : en cas d'erreur,
+  // l'écran se rend quand même et le message d'erreur reste visible.
+  if (!session || (!etu && chargement)) return <Chargement>{children}</Chargement>;
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-base-200">
@@ -31,10 +34,11 @@ export default function EtudiantsLayout({ children }: LayoutProps<"/Etudiants">)
           <div className="min-w-0 flex-1 leading-tight">
             <p className="font-semibold text-primary">ResiGest</p>
             <p className="truncate text-xs text-base-content/60">
-              {etu.prenom} {etu.nom} · <span className="font-mono">{etu.matricule}</span>
+              {session.nom} {etu ? <span>· <span className="font-mono">{etu.matricule}</span></span> : null}
             </p>
           </div>
           <span className="badge badge-sm badge-soft badge-primary">Étudiant</span>
+          <Cloche />
           <button
             className="btn btn-ghost btn-sm btn-square"
             title="Se déconnecter"

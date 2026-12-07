@@ -15,7 +15,13 @@ from app.services.referentiel_service import ReferentielService
 
 router = APIRouter(tags=["Référentiels"])
 
-PROFILS_REFERENTIEL = (Role.ETUDIANT, Role.GESTIONNAIRE_DSG, Role.RESPONSABLE_DSG)
+PROFILS_REFERENTIEL = (
+    Role.ETUDIANT,
+    Role.GESTIONNAIRE_DSG,
+    Role.RESPONSABLE_DSG,
+    Role.CONCIERGE,
+    Role.COMPTABLE,
+)
 
 
 @router.get("/campus", response_model=Page[CampusOut])

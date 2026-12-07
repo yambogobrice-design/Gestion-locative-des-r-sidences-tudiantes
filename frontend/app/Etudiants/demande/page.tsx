@@ -29,7 +29,7 @@ export default function DemandeLogement() {
   async function envoyer(e: React.FormEvent) {
     e.preventDefault();
     if (!etu || !quitusValide || !autorise) return;
-    const active = etat.demandes.some((d) => d.etudiantId === etu.id && d.annee === annee && d.statut !== "rejetee");
+    const active = etat.demandes.some((d) => d.etudiantId === etu.id && d.annee === annee && d.statut !== "rejetee" && d.statut !== "annulee");
     if (active) return setDemandeActive(true);
     setEnvoi(true);
     const ok = await dispatch({

@@ -119,6 +119,7 @@ def main() -> None:
             DemandeLogement,
             EcheanceLoyer,
             EtatDesLieux,
+            Notification,
             Paiement,
         )
 
@@ -159,10 +160,10 @@ def main() -> None:
                 db.flush()
                 chambres.append(chambre)
 
-        _utilisateur(db, "gestion", "KABORE", "Idrissa", Role.GESTIONNAIRE_DSG)
+        gestion = _utilisateur(db, "gestion", "KABORE", "Idrissa", Role.GESTIONNAIRE_DSG)
         _utilisateur(db, "respo", "OUEDRAOGO", "Salif", Role.RESPONSABLE_DSG)
-        _utilisateur(db, "compta", "SAWADOGO", "Aline", Role.COMPTABLE)
-        _utilisateur(db, "concierge", "ZONGO", "Boukary", Role.CONCIERGE, campus)
+        compta = _utilisateur(db, "compta", "SAWADOGO", "Aline", Role.COMPTABLE)
+        concierge = _utilisateur(db, "concierge", "ZONGO", "Boukary", Role.CONCIERGE, campus)
 
         etudiant1 = _utilisateur(db, "etudiant1", "SOME", "Awa", Role.ETUDIANT)
         etudiant2 = _utilisateur(db, "etudiant2", "TRAORE", "Moussa", Role.ETUDIANT)
@@ -177,7 +178,8 @@ def main() -> None:
         _etudiant(db, etudiant2, "2026-0002", "M")
         _etudiant(db, etudiant3, "2026-0003", "F")
         _etudiant(db, etudiant4, "2026-0004", "F")
-        _etudiant(db, etudiant5, "2026-0005", "M", autorisation=False)
+        # etudiant5 : sans quitus au départ — il déposera après validation par la compta.
+        _etudiant(db, etudiant5, "2026-0005", "M")
         _etudiant(db, etudiant6, "2026-0006", "M")
         _etudiant(db, etudiant7, "2026-0007", "F")
         _etudiant(db, etudiant8, "2026-0008", "M")
@@ -209,18 +211,17 @@ def main() -> None:
                  StatutDemande.VALIDEE, 10)
 
         # Parcours 1 : demande en attente (étudiant 1).
-        db.add(
-            DemandeLogement(
-                reference_suivi="DEM-2026-000001",
-                etudiant_id=etudiant1.id,
-                campus_id=campus.id,
-                annee_universitaire="2026-2027",
-                type_chambre_souhaite=TypeChambre.SIMPLE,
-                avec_caution=True,
-                statut=StatutDemande.EN_ATTENTE,
-                date_depot=datetime.now(timezone.utc).replace(tzinfo=None),
-            )
+        demande1 = DemandeLogement(
+            reference_suivi="DEM-2026-000001",
+            etudiant_id=etudiant1.id,
+            campus_id=campus.id,
+            annee_universitaire="2026-2027",
+            type_chambre_souhaite=TypeChambre.SIMPLE,
+            avec_caution=True,
+            statut=StatutDemande.EN_ATTENTE,
+            date_depot=datetime.now(timezone.utc).replace(tzinfo=None),
         )
+        db.add(demande1)
 
         # Parcours 2 : étudiant 2 attribué, caution versée et clés remises, avec un
         # impayé de loyer. Sa sortie permet de dérouler le passeport de chambre (US13).
@@ -270,6 +271,7 @@ def main() -> None:
         )
 
         attribution2.cles_remises = True
+        attribution2.dossier_valide = True
         attribution2.date_entree_effective = date.today() - timedelta(days=88)
         db.add(
             EtatDesLieux(
@@ -334,6 +336,43 @@ def main() -> None:
         )
         db.query(Paiement).filter_by(reference_paiement="VIR-BF-0002").update(
             {"echeance_id": echeance3.id}
+        )
+
+        # Notifications du tableau de bord (cloche) : événements du parcours.
+        db.flush()
+        maintenant = datetime.now(timezone.utc).replace(tzinfo=None)
+        db.add_all(
+            [
+                Notification(
+                    destinataire_id=gestion.id,
+                    type="DEMANDE",
+                    message="Nouvelle demande de Awa SOME (DEM-2026-000001).",
+                    entite_id=demande1.id,
+                    cree_le=maintenant,
+                ),
+                Notification(
+                    destinataire_id=gestion.id,
+                    type="CLES",
+                    message="Clés remises à Moussa TRAORE pour la chambre B2-101.",
+                    entite_id=attribution2.id,
+                    lu=True,
+                    cree_le=maintenant,
+                ),
+                Notification(
+                    destinataire_id=concierge.id,
+                    type="DOSSIER",
+                    message="Nouveau dossier à traiter : Fatou NIKIEMA → chambre B10-103.",
+                    entite_id=attribution3.id,
+                    cree_le=maintenant,
+                ),
+                Notification(
+                    destinataire_id=compta.id,
+                    type="QUITUS",
+                    message="Nouveau quitus de Rokia ILBOUDO (VIR-BOA-778199) à rapprocher.",
+                    entite_id=None,
+                    cree_le=maintenant,
+                ),
+            ]
         )
 
         db.commit()

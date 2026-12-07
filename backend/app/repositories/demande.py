@@ -2,10 +2,10 @@
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Attribution, Chambre, DemandeLogement, Etudiant
+from app.models import Attribution, Chambre, DemandeLogement, Etudiant, Utilisateur
 from app.models.enums import StatutDemande
 
 
@@ -39,6 +39,7 @@ class DemandeRepository:
         campus_id: uuid.UUID | None = None,
         statut: StatutDemande | None = None,
         annee_universitaire: str | None = None,
+        recherche: str | None = None,
         page: int = 1,
         taille: int = 20,
         avec_etudiant: bool = False,
@@ -47,6 +48,8 @@ class DemandeRepository:
 
         ``avec_etudiant`` charge l'étudiant et son compte en deux requêtes groupées
         (liste du gestionnaire) au lieu de deux requêtes par ligne (N+1).
+        ``recherche`` filtre librement sur le nom, le prénom, le matricule ou la
+        référence de dossier (insensible à la casse et aux accents courants).
         """
         conditions = []
         if etudiant_id is not None:
@@ -57,19 +60,35 @@ class DemandeRepository:
             conditions.append(DemandeLogement.statut == statut)
         if annee_universitaire is not None:
             conditions.append(DemandeLogement.annee_universitaire == annee_universitaire)
-
-        total = (
-            self.db.scalar(
-                select(func.count()).select_from(DemandeLogement).where(*conditions)
+        if recherche is not None and recherche.strip():
+            terme = recherche.strip()
+            conditions.append(
+                or_(
+                    DemandeLogement.reference_suivi.ilike(f"%{terme}%"),
+                    Etudiant.matricule.ilike(f"%{terme}%"),
+                    Utilisateur.nom.ilike(f"%{terme}%"),
+                    Utilisateur.prenom.ilike(f"%{terme}%"),
+                )
             )
-            or 0
-        )
+
+        base = select(func.count()).select_from(DemandeLogement)
+        if recherche is not None and recherche.strip():
+            base = (
+                base.join(Etudiant, DemandeLogement.etudiant_id == Etudiant.utilisateur_id)
+                .join(Utilisateur, Etudiant.utilisateur_id == Utilisateur.id)
+            )
+        total = self.db.scalar(base.where(*conditions)) or 0
+
         # Chambre attribuée affichée sur chaque ligne : chargée par requêtes groupées.
         requete = select(DemandeLogement).options(
             selectinload(DemandeLogement.attribution)
             .selectinload(Attribution.chambre)
             .selectinload(Chambre.batiment)
         )
+        if recherche is not None and recherche.strip():
+            requete = requete.join(
+                Etudiant, DemandeLogement.etudiant_id == Etudiant.utilisateur_id
+            ).join(Utilisateur, Etudiant.utilisateur_id == Utilisateur.id)
         if avec_etudiant:
             requete = requete.options(
                 selectinload(DemandeLogement.etudiant).selectinload(Etudiant.utilisateur)

@@ -98,6 +98,16 @@ export async function lister<T>(chemin: string): Promise<T[]> {
   }
 }
 
+/** Charge une image protégée (jeton requis) et renvoie une URL d'objet pour <img>. */
+export async function imageAutorisee(url: string): Promise<string> {
+  const entetes: Record<string, string> = { Accept: "image/*" };
+  const jeton = lireJeton();
+  if (jeton) entetes.Authorization = `Bearer ${jeton}`;
+  const reponse = await fetch(url, { headers: entetes });
+  if (!reponse.ok) throw new ErreurApi(reponse.status, `HTTP_${reponse.status}`, "Image indisponible.");
+  return URL.createObjectURL(await reponse.blob());
+}
+
 // --- Formes renvoyées par l'API -------------------------------------------------------
 
 export type RoleApi = "ETUDIANT" | "GESTIONNAIRE_DSG" | "RESPONSABLE_DSG" | "CONCIERGE" | "COMPTABLE";
@@ -128,7 +138,7 @@ export interface ChambreApi {
   occupants: string[];
 }
 
-export type StatutDemandeApi = "EN_ATTENTE" | "EN_INSTRUCTION" | "LISTE_ATTENTE" | "VALIDEE" | "ATTRIBUEE" | "REJETEE" | "CLOTUREE";
+export type StatutDemandeApi = "EN_ATTENTE" | "EN_INSTRUCTION" | "LISTE_ATTENTE" | "VALIDEE" | "ATTRIBUEE" | "REJETEE" | "CLOTUREE" | "ANNULEE";
 
 export interface DemandeApi {
   id: string;
@@ -178,6 +188,7 @@ export interface QuitusApi {
   etudiant_nom: string | null;
   etudiant_prenom: string | null;
   matricule: string | null;
+  preuve_disponible: boolean;
 }
 
 export interface SuiviApi {
@@ -214,6 +225,8 @@ export interface AttributionApi {
   reference_suivi: string | null;
   date_sortie_prevue: string | null;
   sortie_constatee: boolean;
+  dossier_valide: boolean;
+  date_entree_effective: string | null;
 }
 
 export interface EtatDesLieuxApi {
@@ -290,6 +303,15 @@ export interface AttestationApi {
   annee_concernee: string;
   date_delivrance: string;
   est_valide: boolean;
+}
+
+export interface NotificationApi {
+  id: string;
+  type: string;
+  message: string;
+  entite_id: string | null;
+  lu: boolean;
+  cree_le: string;
 }
 
 /** Montant JSON (chaîne à deux décimales) vers nombre de FCFA. */
