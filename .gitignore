@@ -1,0 +1,15 @@
+# ===== Systeme =====
+Thumbs.db
+.DS_Store
+
+# ===== Secrets : jamais commites (DoD + L2 §8) =====
+.env
+.env.*
+!.env.example
+
+# ===== Logs =====
+*.log
+
+# Dépendances et artefacts générés
+node_modules/
+database/generated/
