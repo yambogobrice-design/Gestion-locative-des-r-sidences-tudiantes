@@ -16,6 +16,8 @@ router = APIRouter(prefix="/etudiants", tags=["Étudiants"])
 
 @router.get("", response_model=Page[EtudiantOut])
 def lister_etudiants(
+    # Recherche libre : nom, prénom ou matricule.
+    recherche: str | None = Query(None, max_length=100),
     page: int = Query(1, ge=1),
     taille: int = Query(50, ge=1, le=500),
     _: Utilisateur = Depends(
@@ -28,5 +30,5 @@ def lister_etudiants(
     ),
     db: Session = Depends(get_db),
 ):
-    items, total = EtudiantService(db).lister(page, taille)
+    items, total = EtudiantService(db).lister(page, taille, recherche)
     return Page[EtudiantOut](items=items, page=page, taille=taille, total=total)

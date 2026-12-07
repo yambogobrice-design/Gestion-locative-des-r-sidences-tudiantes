@@ -35,6 +35,8 @@ class AttributionOut(ORMModel):
     date_attribution: datetime
     active: bool
     cles_remises: bool
+    # Vrai quand le concierge a réceptionné et validé le dossier.
+    dossier_valide: bool = False
     campus_id: uuid.UUID
     batiment_code: str
     chambre_numero: str
@@ -44,5 +46,11 @@ class AttributionOut(ORMModel):
     matricule: str
     reference_suivi: str | None = None
     date_sortie_prevue: date | None = None
+    date_entree_effective: date | None = None
     # Vrai dès que l'état des lieux de sortie est enregistré (place libérée).
     sortie_constatee: bool = False
+
+
+class PhotoEntreeOut(BaseModel):
+    nom: str
+    url: str
