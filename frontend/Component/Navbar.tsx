@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Cloche from "./Cloche";
 import Icon from "./Icon";
 
 /** Barre supérieure des espaces personnel : titre de l'écran, utilisateur, déconnexion. */
@@ -24,6 +25,7 @@ export default function Navbar({
       </label>
       <p className="truncate text-lg font-semibold">{titre}</p>
       <div className="ml-auto flex items-center gap-3">
+        <Cloche />
         <p className="hidden text-sm font-medium sm:block">{nom}</p>
         <span className="badge badge-sm badge-soft badge-primary hidden sm:inline-flex">{role}</span>
         <button className="btn btn-outline btn-sm border-base-300" onClick={onDeconnexion}>

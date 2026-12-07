@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { StatutBadge } from "@/Component/Badge";
 import { Bandeau, Champ } from "@/Component/Card";
 import Icon from "@/Component/Icon";
+import Modal from "@/Component/Modal";
 import TitreEcran from "@/Component/TitreEcran";
 import { ANNEE_COURANTE, CAMPUS, Demande, formatDate } from "@/lib/data";
 import { useEtudiant, useResiGest } from "@/lib/store";
@@ -32,14 +34,16 @@ function BandeauStatut({ d }: { d: Demande }) {
       );
     case "rejetee":
       return <Bandeau ton="error" titre="Demande rejetée">{d.motif}</Bandeau>;
+    case "annulee":
+      return <Bandeau ton="warning" titre="Demande annulée">{d.motif ?? "Vous avez retiré cette demande."}</Bandeau>;
   }
 }
 
 /** Frise En attente → Validée → Attribuée. */
 function Etapes({ d }: { d: Demande }) {
-  const atteinte = { soumise: 0, en_instruction: 0, validee: 1, liste_attente: 0, rejetee: 0, attribuee: 2 }[d.statut];
+  const atteinte = { soumise: 0, en_instruction: 0, validee: 1, liste_attente: 0, rejetee: 0, annulee: 0, attribuee: 2 }[d.statut];
   const etapes = ["En attente", "Validée", "Attribuée"];
-  const bloquee = d.statut === "rejetee" ? "Rejetée" : d.statut === "liste_attente" ? "Liste d'attente" : null;
+  const bloquee = d.statut === "rejetee" ? "Rejetée" : d.statut === "liste_attente" ? "Liste d'attente" : d.statut === "annulee" ? "Annulée" : null;
   return (
     <ol className="grid grid-cols-3 py-4">
       {etapes.map((e, i) => {
@@ -66,8 +70,10 @@ function Etapes({ d }: { d: Demande }) {
 }
 
 export default function MaDemande() {
-  const { etat, session } = useResiGest();
+  const { etat, session, dispatch } = useResiGest();
   const etu = useEtudiant(session?.etudiantId);
+  const [annulation, setAnnulation] = useState(false);
+  const [motif, setMotif] = useState("");
   if (!etu) return null;
 
   const demandes = etat.demandes.filter((d) => d.etudiantId === etu.id).sort((a, b) => b.dateDepot.localeCompare(a.dateDepot));
@@ -118,6 +124,61 @@ export default function MaDemande() {
               </ul>
             </details>
           </section>
+
+          {["soumise", "en_instruction", "liste_attente"].includes(d.statut) && !d.chambreId && (
+            <button className="btn btn-outline btn-error btn-sm mt-3" onClick={() => setAnnulation(true)}>
+              Annuler ma demande
+            </button>
+          )}
+
+          {annulation && (
+            <Modal
+              open
+              onClose={() => {
+                setAnnulation(false);
+                setMotif("");
+              }}
+              title={`Annuler la demande ${d.id}`}
+              footer={
+                <>
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => {
+                      setAnnulation(false);
+                      setMotif("");
+                    }}
+                  >
+                    Conserver ma demande
+                  </button>
+                  <button
+                    className="btn btn-sm btn-error"
+                    onClick={async () => {
+                      if (await dispatch({ type: "annulerDemande", demandeId: d.id, motif: motif.trim() || undefined })) {
+                        setAnnulation(false);
+                        setMotif("");
+                      }
+                    }}
+                  >
+                    Confirmer l&apos;annulation
+                  </button>
+                </>
+              }
+            >
+              <p className="text-sm text-base-content/70">
+                Cette action est définitive : votre demande sera retirée du circuit d&apos;attribution et ne pourra plus être traitée.
+              </p>
+              <label className="mt-4 block">
+                <span className="mb-1 block text-sm font-medium">Motif (facultatif)</span>
+                <textarea
+                  className="textarea w-full"
+                  rows={3}
+                  value={motif}
+                  onChange={(e) => setMotif(e.target.value)}
+                  placeholder="Motif (facultatif)"
+                />
+              </label>
+            </Modal>
+          )}
         </>
       )}
 

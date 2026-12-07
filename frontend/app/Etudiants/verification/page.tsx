@@ -1,12 +1,44 @@
 "use client";
 
 import Link from "next/link";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { QuitusBadge } from "@/Component/Badge";
 import { Bandeau, Champ } from "@/Component/Card";
 import TitreEcran from "@/Component/TitreEcran";
+import { imageAutorisee } from "@/lib/api";
 import { formatDate, formatFCFA, MONTANT_QUITUS, SEMESTRE_COURANT, SEMESTRES } from "@/lib/data";
 import { useEtudiant, useResiGest } from "@/lib/store";
+
+/** Photo du reçu de versement conservée par l'API (protégée, accessible via le jeton). */
+function ApercuPreuve({ uuid }: { uuid: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!uuid) return;
+    let actif = true;
+    setUrl(null);
+    imageAutorisee(`/api/v1/quitus-semestriels/${uuid}/preuve-paiement`)
+      .then((u) => {
+        if (actif) setUrl(u);
+      })
+      .catch(() => {
+        /* image indisponible : le spinner reste affiché */
+      });
+    return () => {
+      actif = false;
+    };
+  }, [uuid]);
+
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL(url);
+    },
+    [url],
+  );
+
+  if (!url) return <span className="loading loading-spinner loading-sm" />;
+  return <img src={url} alt="Preuve de paiement" className="mt-2 max-h-64 rounded-box border border-base-300" />;
+}
 
 /** Quitus de début de semestre (US06, parcours corrigé). */
 export default function QuitusSemestriel() {
@@ -17,6 +49,8 @@ export default function QuitusSemestriel() {
   const [montant, setMontant] = useState(String(MONTANT_QUITUS));
   const [erreurs, setErreurs] = useState<{ reference?: string; montant?: string }>({});
   const [envoi, setEnvoi] = useState(false);
+  const [fichier, setFichier] = useState<File | null>(null);
+  const [envoiPreuve, setEnvoiPreuve] = useState(false);
   if (!etu) return null;
 
   const info = etu.quitusInfo;
@@ -75,6 +109,42 @@ export default function QuitusSemestriel() {
             <Champ label="Envoyé le">{formatDate(info.dateEnvoi)}</Champ>
             {info.dateDecision && <Champ label="Décision le">{formatDate(info.dateDecision)}</Champ>}
           </dl>
+        </section>
+      )}
+
+      {info && etu.quitus === "soumis" && (
+        <section className="mt-4 rounded-box border border-base-300 bg-base-100 p-4">
+          <p className="text-sm font-semibold">Preuve de paiement</p>
+          <p className="text-xs text-base-content/70">
+            Joignez la photo de votre reçu de versement : le comptable la vérifie avant de valider.
+          </p>
+          {info.preuveDisponible && info.uuid && <ApercuPreuve uuid={info.uuid} />}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            capture="environment"
+            className="file-input file-input-sm mt-2 w-full"
+            onChange={(e) => setFichier(e.target.files?.[0] ?? null)}
+          />
+          <button
+            className="btn btn-primary btn-sm mt-2"
+            disabled={!fichier || envoiPreuve}
+            onClick={async () => {
+              if (!fichier || !info.uuid) return;
+              setEnvoiPreuve(true);
+              const ok = await dispatch({ type: "joindrePreuve", quitusId: info.uuid, fichier });
+              setEnvoiPreuve(false);
+              if (ok) setFichier(null);
+            }}
+          >
+            {envoiPreuve ? (
+              <span className="loading loading-spinner loading-sm" />
+            ) : info.preuveDisponible ? (
+              "Remplacer la preuve"
+            ) : (
+              "Joindre la preuve"
+            )}
+          </button>
         </section>
       )}
 

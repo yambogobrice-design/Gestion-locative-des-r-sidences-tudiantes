@@ -22,7 +22,7 @@ function telechargerCSV(nom: string, lignes: (string | number)[][]) {
 
 /** Tableau de bord DSG (maquette 5, US05). */
 export default function TableauDeBordDSG() {
-  const { etat } = useResiGest();
+  const { etat, dispatch } = useResiGest();
   const { chambres, demandes, etudiants, paiements } = etat;
   const [page, setPage] = useState(0);
   const jour = aujourdhui();
@@ -30,7 +30,9 @@ export default function TableauDeBordDSG() {
   const capacite = chambres.filter((c) => c.etat !== "maintenance").reduce((s, c) => s + c.capacite, 0);
   const occupes = chambres.reduce((s, c) => s + c.occupants.length, 0);
   const chambresLibres = chambres.filter((c) => placesLibres(c) > 0).length;
+  const enMaintenance = chambres.filter((c) => c.etat === "maintenance").length;
   const enAttente = demandes.filter((d) => d.statut === "soumise" || d.statut === "en_instruction").length;
+  const nonLues = etat.notifications.filter((n) => !n.lu).length;
 
   const impayes = paiements
     .filter((p) => p.nature === "loyer" && p.statut === "en_attente" && p.echeance)
@@ -87,10 +89,39 @@ export default function TableauDeBordDSG() {
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Taux d'occupation" value={`${Math.round((occupes / capacite) * 100)} %`} hint={`${occupes} / ${capacite} places occupées`} icon="building" />
-        <StatCard label="Chambres libres" value={chambresLibres} hint="Disponibles immédiatement" icon="bed" tone="success" />
+        <StatCard label="Chambres libres" value={chambresLibres} hint={`Disponibles immédiatement · ${enMaintenance} en maintenance`} icon="bed" tone="success" />
         <StatCard label="Demandes en attente" value={enAttente} hint="À instruire" icon="clock" tone="warning" />
         <StatCard label="Impayés" value={enRetard.length} hint={`${formatFCFA(montantRetard)} en retard`} icon="alert" tone="error" />
       </div>
+
+      <Card
+        className="mt-6"
+        title="Notifications récentes"
+        actions={
+          nonLues > 0 ? (
+            <button className="btn btn-ghost btn-xs" onClick={() => dispatch({ type: "marquerNotifsLues" })}>
+              Tout marquer comme lu
+            </button>
+          ) : undefined
+        }
+      >
+        {etat.notifications.length === 0 ? (
+          <p className="text-sm text-base-content/60">Aucune notification.</p>
+        ) : (
+          <ul className="max-h-72 space-y-2 overflow-y-auto">
+            {etat.notifications.slice(0, 10).map((n) => (
+              <li key={n.id} className={`flex gap-2 rounded-lg p-2 text-sm ${n.lu ? "" : "bg-primary/5"}`}>
+                <span className={`mt-1.5 size-2 shrink-0 rounded-full ${n.lu ? "bg-base-300" : "bg-primary"}`} />
+                <div className="min-w-0 flex-1">
+                  <p>{n.message}</p>
+                  <p className="text-xs text-base-content/60">{formatDate(n.cree_le)}</p>
+                </div>
+                <span className="badge badge-xs badge-soft badge-neutral h-fit">{n.type}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
       <Card
         className="mt-6"

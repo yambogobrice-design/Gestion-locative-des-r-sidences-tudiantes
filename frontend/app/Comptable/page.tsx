@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EnTetePage } from "@/Component/AppShell";
 import { QuitusBadge } from "@/Component/Badge";
 import Card, { StatCard } from "@/Component/Card";
 import Modal from "@/Component/Modal";
+import { imageAutorisee } from "@/lib/api";
 import { Etudiant, formatDate, formatFCFA, MONTANT_QUITUS, montantVerse, nomComplet, resteAPayer } from "@/lib/data";
 import { useResiGest } from "@/lib/store";
 
@@ -13,11 +14,43 @@ function resteDu(e: Etudiant) {
   return Math.max(0, MONTANT_QUITUS - (e.quitusInfo?.montantRapproche ?? 0));
 }
 
+/** Photo du reçu de versement conservée par l'API (protégée, accessible via le jeton). */
+function ApercuPreuve({ uuid }: { uuid: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!uuid) return;
+    let actif = true;
+    setUrl(null);
+    imageAutorisee(`/api/v1/quitus-semestriels/${uuid}/preuve-paiement`)
+      .then((u) => {
+        if (actif) setUrl(u);
+      })
+      .catch(() => {
+        /* image indisponible : le spinner reste affiché */
+      });
+    return () => {
+      actif = false;
+    };
+  }, [uuid]);
+
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL(url);
+    },
+    [url],
+  );
+
+  if (!url) return <span className="loading loading-spinner loading-sm" />;
+  return <img src={url} alt="Preuve de paiement" className="mt-2 max-h-64 rounded-box border border-base-300" />;
+}
+
 /** Validation des quitus de début de semestre (US06, parcours corrigé). */
 export default function ValidationQuitus() {
   const { etat, dispatch } = useResiGest();
   const [onglet, setOnglet] = useState<"attente" | "traites">("attente");
   const [refus, setRefus] = useState<Etudiant | null>(null);
+  const [preuve, setPreuve] = useState<Etudiant | null>(null);
   const [motif, setMotif] = useState("");
   const [erreur, setErreur] = useState("");
 
@@ -73,13 +106,14 @@ export default function ValidationQuitus() {
                 <th className="text-right">Déclaré</th>
                 <th className="text-right">Versement rapproché</th>
                 <th className="text-right">Reste dû</th>
+                <th>Preuve</th>
                 <th>{onglet === "attente" ? "" : "Décision"}</th>
               </tr>
             </thead>
             <tbody>
               {liste.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-base-content/60">
+                  <td colSpan={8} className="py-8 text-center text-base-content/60">
                     {onglet === "attente" ? "Aucun quitus en attente." : "Aucun quitus traité."}
                   </td>
                 </tr>
@@ -105,6 +139,15 @@ export default function ValidationQuitus() {
                       {ecart && <span className="badge badge-xs badge-soft badge-error ml-2">Écart</span>}
                     </td>
                     <td className={`text-right font-semibold tabular-nums ${reste ? "text-error" : "text-success"}`}>{formatFCFA(reste)}</td>
+                    <td>
+                      {q.preuveDisponible ? (
+                        <button className="btn btn-xs btn-outline" onClick={() => setPreuve(e)}>
+                          Voir la preuve
+                        </button>
+                      ) : (
+                        <span className="text-xs text-base-content/40">—</span>
+                      )}
+                    </td>
                     <td className="text-right">
                       {onglet === "attente" ? (
                         <div className="flex justify-end gap-2">
@@ -174,6 +217,12 @@ export default function ValidationQuitus() {
             />
             {erreur && <span className="mt-1 block text-xs text-error">{erreur}</span>}
           </label>
+        </Modal>
+      )}
+
+      {preuve && (
+        <Modal open={!!preuve} onClose={() => setPreuve(null)} title={`Preuve de paiement — ${preuve ? nomComplet(preuve) : ""}`}>
+          <ApercuPreuve uuid={preuve?.quitusInfo?.uuid ?? ""} />
         </Modal>
       )}
     </>
