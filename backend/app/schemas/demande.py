@@ -61,3 +61,7 @@ class DemandeGestionnaireOut(DemandeOut):
 class DemandeStatutUpdate(BaseModel):
     statut: Literal["EN_INSTRUCTION", "LISTE_ATTENTE", "VALIDEE", "REJETEE"]
     motif: str | None = Field(default=None, max_length=500)
+
+
+class DemandeAnnulation(BaseModel):
+    motif: str | None = Field(default=None, max_length=500)

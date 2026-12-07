@@ -63,3 +63,7 @@ class QuitusSemestriel(Base):
     paiement_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("paiement.id"), nullable=True
     )
+    # Photo de la preuve de versement jointe par l'étudiant (reçu bancaire),
+    # consultée par la comptabilité avant validation. Chemin relatif sous
+    # DOCUMENTS_DIR ; jamais exposée à d'autres profils (ENF-02).
+    preuve_paiement: Mapped[str | None] = mapped_column(String(255), nullable=True)

@@ -2,11 +2,13 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_roles
 from app.core.database import get_db
+from app.exceptions import BusinessError
 from app.models import Etudiant, QuitusSemestriel, Utilisateur
 from app.models.enums import Role, StatutQuitusSemestriel
 from app.schemas.common import Page
@@ -22,6 +24,7 @@ router = APIRouter(prefix="/quitus-semestriels", tags=["Quitus semestriels"])
 
 def _sortie(quitus: QuitusSemestriel, etudiant: Etudiant | None) -> QuitusSemestrielOut:
     out = QuitusSemestrielOut.model_validate(quitus)
+    out.preuve_disponible = bool(quitus.preuve_paiement)
     if etudiant is not None:
         out.etudiant_nom = etudiant.utilisateur.nom
         out.etudiant_prenom = etudiant.utilisateur.prenom
@@ -74,3 +77,41 @@ def decider_quitus(
     service = QuitusSemestrielService(db)
     quitus = service.decider(user, quitus_id, body)
     return _sortie(quitus, db.get(Etudiant, quitus.etudiant_id))
+
+
+@router.post("/{quitus_id}/preuve-paiement", response_model=QuitusSemestrielOut)
+async def joindre_preuve(
+    quitus_id: uuid.UUID,
+    fichier: UploadFile = File(...),
+    user: Utilisateur = Depends(require_roles(Role.ETUDIANT)),
+    db: Session = Depends(get_db),
+):
+    """L'étudiant joint la photo de son reçu de versement (avant décision)."""
+    contenu = await fichier.read()
+    service = QuitusSemestrielService(db)
+    quitus = service.joindre_preuve(
+        user, quitus_id, fichier.filename or "preuve.jpg", contenu
+    )
+    return _sortie(quitus, db.get(Etudiant, user.id))
+
+
+@router.get("/{quitus_id}/preuve-paiement")
+def voir_preuve(
+    quitus_id: uuid.UUID,
+    user: Utilisateur = Depends(
+        require_roles(
+            Role.ETUDIANT, Role.COMPTABLE, Role.GESTIONNAIRE_DSG, Role.RESPONSABLE_DSG
+        )
+    ),
+    db: Session = Depends(get_db),
+):
+    """Photo de la preuve de versement : l'étudiant ne voit que la sienne."""
+    service = QuitusSemestrielService(db)
+    quitus = db.get(QuitusSemestriel, quitus_id)
+    if quitus is None:
+        raise BusinessError(404, "QUITUS_INTROUVABLE", "Quitus inconnu.")
+    if user.role == Role.ETUDIANT and quitus.etudiant_id != user.id:
+        raise BusinessError(403, "ACCES_REFUSE", "Ce quitus n'est pas le vôtre.")
+    chemin = service.obtenir_preuve(quitus_id)
+    media = "application/pdf" if chemin.suffix.lower() == ".pdf" else "image/jpeg"
+    return FileResponse(chemin, media_type=media, filename=chemin.name)
