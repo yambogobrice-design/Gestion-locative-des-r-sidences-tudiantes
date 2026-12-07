@@ -1,0 +1,16 @@
+# Analyse statique Python de ResiGest (backend/ et ia/), utilisée en local et dans la CI.
+#   ruff check backend/app ia/passeport_chambre ia/exemples
+target-version = "py312"
+line-length = 120
+extend-exclude = ["frontend", "frontend01", "backend/database", "backend/migrations"]
+
+[lint]
+# E4, E7, E9, F : règles de base de Ruff (erreurs, noms indéfinis, imports inutiles)
+# B : défauts probables (flake8-bugbear) · I : ordre des imports
+select = ["E4", "E7", "E9", "F", "B", "I"]
+# B008 : Depends(), Query() et File() en valeur par défaut sont l'usage normal de FastAPI.
+ignore = ["B008"]
+
+[lint.isort]
+known-first-party = ["app", "passeport_chambre", "exemples"]
+combine-as-imports = true

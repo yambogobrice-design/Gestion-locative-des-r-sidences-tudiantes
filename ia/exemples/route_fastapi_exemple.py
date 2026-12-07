@@ -18,8 +18,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from passeport_chambre import (ErreurMetier, PairePhotos, analyser_etat_des_lieux, appliquer_corrections,
-                               valider_retenue)
+from passeport_chambre import ErreurMetier, PairePhotos, analyser_etat_des_lieux, appliquer_corrections, valider_retenue
+
 
 # --- À REMPLACER : contrôle d'accès réel (JWT décodé + rôle + campus) -------------------
 def exiger_role(*roles: str):
@@ -87,7 +87,7 @@ async def analyser_photos(
     defauts = defauts or [[] for _ in zones]
     paires = [PairePhotos(zone=z, entree=await e.read() or None, sortie=await s.read() or None,
                           defauts_preexistants=d or [])
-              for z, e, s, d in zip(zones, photos_entree, photos_sortie, defauts)]
+              for z, e, s, d in zip(zones, photos_entree, photos_sortie, defauts, strict=True)]
     # Calcul CPU (≈ 1 s par paire) : hors de la boucle asynchrone
     resultat = await run_in_threadpool(analyser_etat_des_lieux, paires, caution_versee(attribution_id))
     PROPOSITIONS[attribution_id] = resultat

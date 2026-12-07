@@ -67,7 +67,6 @@ def _resume(titre: str, r: dict) -> str:
 def commande_demo(args) -> int:
     """Génère des photos fictives d'une chambre, analyse, corrige (concierge) et valide (DSG)."""
     dossier = Path(args.dossier)
-    photos = dossier / "photos"
     scenario = [
         # zone, graine, nouvelles dégradations, défauts déjà présents, nb d'angles, défaut consigné à l'entrée
         ("mur_lit", 11, [("trou_casse", (0.64, 0.40), 1.0), ("tache", (0.36, 0.52), 1.0)], [], 1, False),

@@ -11,7 +11,6 @@ Lancement (depuis backend/) :
 from datetime import date, datetime, timedelta, timezone
 
 from app import models  # noqa: F401  (enregistre les modèles)
-from app.core.config import settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.security import hash_password
 from app.models.enums import (
@@ -108,10 +107,10 @@ def main() -> None:
                 db.flush()
                 chambres.append(chambre)
 
-        gestion = _utilisateur(db, "gestion", "KABORE", "Idrissa", Role.GESTIONNAIRE_DSG)
-        respo = _utilisateur(db, "respo", "OUEDRAOGO", "Salif", Role.RESPONSABLE_DSG)
-        compta = _utilisateur(db, "compta", "SAWADOGO", "Aline", Role.COMPTABLE)
-        concierge = _utilisateur(db, "concierge", "ZONGO", "Boukary", Role.CONCIERGE, campus)
+        _utilisateur(db, "gestion", "KABORE", "Idrissa", Role.GESTIONNAIRE_DSG)
+        _utilisateur(db, "respo", "OUEDRAOGO", "Salif", Role.RESPONSABLE_DSG)
+        _utilisateur(db, "compta", "SAWADOGO", "Aline", Role.COMPTABLE)
+        _utilisateur(db, "concierge", "ZONGO", "Boukary", Role.CONCIERGE, campus)
 
         etudiant1 = _utilisateur(db, "etudiant1", "SOME", "Awa", Role.ETUDIANT)
         etudiant2 = _utilisateur(db, "etudiant2", "TRAORE", "Moussa", Role.ETUDIANT)

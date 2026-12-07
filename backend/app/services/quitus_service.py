@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.exceptions import BusinessError
 from app.models import Quitus, Utilisateur
-from app.models.enums import ActionAudit, StatutChambre, StatutDemande, TypeEtatDesLieux
+from app.models.enums import ActionAudit, StatutDemande, TypeEtatDesLieux
 from app.repositories.attribution import AttributionRepository
 from app.repositories.echeance import EcheanceRepository
 from app.repositories.etat import EtatRepository
@@ -35,7 +35,8 @@ class QuitusService:
     ) -> Quitus:
         """Émet le quitus après contrôle du solde et du constat de sortie.
 
-        La clôture libère une seule place (L2 §4.1) et clôture la demande.
+        La place a déjà été libérée au retour des clés (constat de sortie,
+        EtatService) : le quitus clôture seulement l'attribution et la demande.
         """
         attribution = self.attributions.get_detail(attribution_id)
         if attribution is None:
@@ -83,16 +84,7 @@ class QuitusService:
         self.db.add(quitus)
         self.db.flush()
 
-        # Clôture : la chambre récupère une place, la demande est clôturée.
-        chambre = attribution.chambre
-        chambre.places_disponibles = min(
-            chambre.places_disponibles + 1, chambre.capacite
-        )
-        chambre.statut = (
-            StatutChambre.LIBRE
-            if chambre.places_disponibles == chambre.capacite
-            else StatutChambre.ATTRIBUEE
-        )
+        # Clôture du dossier : la place a été rendue au constat de sortie.
         attribution.active = False
         attribution.demande.statut = StatutDemande.CLOTUREE
 

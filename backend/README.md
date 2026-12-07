@@ -74,8 +74,8 @@ Les tests utilisent SQLite en mémoire et couvrent : connexion et refus
 401/403, doublons de chambre (409), demande active unique (409), attribution
 transactionnelle (capacité, campus, échéances créées), paiements (référence
 dupliquée 409, dépassement 422, reçu PDF), états des lieux, quitus (impayé,
-sortie manquante, libération de la place), tableau de bord et scores (503
-sans modèle).
+sortie manquante), libération de la place au retour des clés, tableau de
+bord et scores (503 sans modèle).
 
 ## Points d'arbitrage (à valider avec la DSG)
 
@@ -84,7 +84,8 @@ sans modèle).
 - Les échéances semestrielles S1/S2 sont créées automatiquement à l'attribution,
   montant = `loyer_mensuel × LOYER_SEMESTRE` ; dates limites et périodes sont des
   paramètres de démonstration (`app/services/echeances.py`).
-- La libération de la place intervient à l'émission du quitus (L2 §4.1).
+- La place est libérée au constat de sortie, saisi au retour des clés (L2 V5,
+  SEQ-2) ; le quitus clôture ensuite l'attribution et la demande.
 - L'accès « accès au logement non autorisé » (403) correspond au champ
   `etudiant.autorisation_acces_valide`.
 - Le composant IA (US13) : le modèle joblib entraîné dans `ia/` est chargé via

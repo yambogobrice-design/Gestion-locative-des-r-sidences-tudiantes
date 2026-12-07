@@ -3,6 +3,7 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     CheckConstraint,
@@ -18,6 +19,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 from app.models.enums import TypeEtatDesLieux
 from app.models.referentiel import utcnow
+
+if TYPE_CHECKING:
+    from app.models.demande import Attribution
 
 
 class EtatDesLieux(Base):

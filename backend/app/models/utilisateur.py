@@ -1,6 +1,7 @@
 """Comptes utilisateurs et fiches étudiantes (ENF-01, ENF-02)."""
 
 import uuid
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
@@ -14,6 +15,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 from app.models.enums import Role
+
+if TYPE_CHECKING:
+    from app.models.demande import DemandeLogement
 
 
 class Utilisateur(Base):

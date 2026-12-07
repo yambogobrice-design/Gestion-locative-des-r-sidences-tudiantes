@@ -8,9 +8,15 @@ import cv2
 import numpy as np
 import pytest
 
-from passeport_chambre import (ErreurMetier, ParametresVision, analyser_etat_des_lieux, appliquer_corrections,
-                               charger_bareme, valider_retenue)
-from passeport_chambre import synthetique as s
+from passeport_chambre import (
+    ErreurMetier,
+    ParametresVision,
+    analyser_etat_des_lieux,
+    appliquer_corrections,
+    charger_bareme,
+    synthetique as s,
+    valider_retenue,
+)
 
 BAREME = charger_bareme()
 

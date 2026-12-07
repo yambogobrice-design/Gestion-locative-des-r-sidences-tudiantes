@@ -1,9 +1,13 @@
 """Tests des demandes de logement (US02, US03)."""
 
+from sqlalchemy import event
+
 from app.models.enums import Role
+from tests.conftest import engine
 from tests.utils import (
     ANNEE,
     creer_campus,
+    creer_demande,
     creer_etudiant,
     creer_utilisateur,
     headers,
@@ -118,3 +122,36 @@ def test_etudiant_interdit_sur_liste_generale(client, db):
     etudiant = creer_etudiant(db, "etu1")
     r = client.get("/api/v1/demandes", headers=headers(etudiant))
     assert r.status_code == 403
+
+
+def test_liste_gestionnaire_sans_requete_par_ligne(client, db):
+    """Non-régression performance (L4 B.7) : la liste du gestionnaire charge l'étudiant
+    et son compte par requêtes groupées ; le nombre de requêtes SQL ne dépend pas du
+    nombre de lignes affichées (auparavant 3 + 2 par ligne)."""
+    campus = creer_campus(db)
+    gestion = creer_utilisateur(db, "gestion", Role.GESTIONNAIRE_DSG)
+    for i in range(30):
+        etudiant = creer_etudiant(db, f"perf{i}", matricule=f"2026-7{i:03d}", nom=f"NOM{i}")
+        creer_demande(db, etudiant, campus, reference=f"DEM-2026-7{i:05d}")
+
+    requetes = {"n": 0}
+
+    def compter(*_):
+        requetes["n"] += 1
+
+    event.listen(engine, "before_cursor_execute", compter)
+    try:
+        mesures = {}
+        for taille in (5, 30):
+            requetes["n"] = 0
+            r = client.get(f"/api/v1/demandes?taille={taille}", headers=headers(gestion))
+            assert r.status_code == 200
+            items = r.json()["items"]
+            assert len(items) == taille
+            assert all(item["etudiant_nom"].startswith("NOM") and item["matricule"] for item in items)
+            mesures[taille] = requetes["n"]
+    finally:
+        event.remove(engine, "before_cursor_execute", compter)
+
+    assert mesures[5] == mesures[30]
+    assert mesures[30] <= 6

@@ -1,10 +1,9 @@
 """Tests des chambres (US01)."""
 
-from app.models.enums import Role, TypeChambre
+from app.models.enums import Role
 from tests.utils import (
     creer_batiment,
     creer_campus,
-    creer_chambre,
     creer_utilisateur,
     headers,
 )

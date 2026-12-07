@@ -8,8 +8,6 @@ automatique (L2 §7).
 
 import uuid
 from abc import ABC, abstractmethod
-from datetime import date
-from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy.orm import Session

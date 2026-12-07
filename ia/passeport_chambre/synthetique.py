@@ -38,14 +38,14 @@ def generer_scene(graine: int) -> np.ndarray:
 
     # Éléments structurants : cadres, étagère, prise, affiche avec texte
     for _ in range(int(rng.integers(5, 8))):
-        l, h = int(rng.integers(70, 220)), int(rng.integers(50, 170))
-        x, y = int(rng.integers(10, SCENE_L - l - 10)), int(rng.integers(10, max(11, y_carrelage - h - 10)))
+        lg, h = int(rng.integers(70, 220)), int(rng.integers(50, 170))
+        x, y = int(rng.integers(10, SCENE_L - lg - 10)), int(rng.integers(10, max(11, y_carrelage - h - 10)))
         couleur = tuple(int(v) for v in rng.integers(30, 220, 3))
-        cv2.rectangle(img, (x, y), (x + l, y + h), couleur, -1)
-        cv2.rectangle(img, (x, y), (x + l, y + h), (25, 25, 25), 3)
+        cv2.rectangle(img, (x, y), (x + lg, y + h), couleur, -1)
+        cv2.rectangle(img, (x, y), (x + lg, y + h), (25, 25, 25), 3)
         for _ in range(int(rng.integers(3, 9))):
             lettres = "".join(rng.choice(list(string.ascii_uppercase + string.digits), int(rng.integers(3, 8))))
-            px, py = x + int(rng.integers(4, max(5, l - 30))), y + int(rng.integers(15, max(16, h - 4)))
+            px, py = x + int(rng.integers(4, max(5, lg - 30))), y + int(rng.integers(15, max(16, h - 4)))
             cv2.putText(img, lettres, (px, py), cv2.FONT_HERSHEY_SIMPLEX, float(rng.uniform(0.4, 0.8)),
                         tuple(int(v) for v in rng.integers(0, 255, 3)), 1, cv2.LINE_AA)
     for _ in range(int(rng.integers(15, 30))):
@@ -138,8 +138,8 @@ def photographier(scene: np.ndarray, graine: int, decalage: float = 0.02, perspe
 
 def bbox_sur_photo(bbox_scene: tuple[int, int, int, int], H: np.ndarray) -> dict:
     """Boîte d'une dégradation projetée sur une photo, normalisée (0-1)."""
-    x, y, l, h = bbox_scene
-    coins = np.float32([[x, y], [x + l, y], [x + l, y + h], [x, y + h]]).reshape(-1, 1, 2)
+    x, y, lg, h = bbox_scene
+    coins = np.float32([[x, y], [x + lg, y], [x + lg, y + h], [x, y + h]]).reshape(-1, 1, 2)
     proj = cv2.perspectiveTransform(coins, H).reshape(-1, 2)
     x0, y0 = proj.min(axis=0)
     x1, y1 = proj.max(axis=0)
@@ -177,8 +177,8 @@ def generer_zone(graine: int, nouvelles=(), preexistantes=(), n_paires: int = 1,
 
 
 def iou(a: dict, b: dict) -> float:
-    l = min(a["x"] + a["largeur"], b["x"] + b["largeur"]) - max(a["x"], b["x"])
+    lg = min(a["x"] + a["largeur"], b["x"] + b["largeur"]) - max(a["x"], b["x"])
     h = min(a["y"] + a["hauteur"], b["y"] + b["hauteur"]) - max(a["y"], b["y"])
-    inter = max(0.0, l) * max(0.0, h)
+    inter = max(0.0, lg) * max(0.0, h)
     union = a["largeur"] * a["hauteur"] + b["largeur"] * b["hauteur"] - inter
     return inter / union if union > 0 else 0.0

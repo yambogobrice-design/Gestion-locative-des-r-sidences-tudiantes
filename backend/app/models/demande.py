@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
@@ -20,6 +21,13 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
 from app.models.enums import StatutDemande, TypeChambre
 from app.models.referentiel import utcnow
+
+if TYPE_CHECKING:
+    from app.models.document import Quitus
+    from app.models.etat_des_lieux import EtatDesLieux
+    from app.models.paiement import EcheanceLoyer, Paiement
+    from app.models.referentiel import Campus, Chambre
+    from app.models.utilisateur import Etudiant
 
 STATUTS_ACTIFS_SQL = "statut IN ('EN_ATTENTE', 'VALIDEE', 'ATTRIBUEE')"
 
