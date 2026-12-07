@@ -11,6 +11,7 @@ from app.api.v1 import (
     demandes,
     etats,
     etudiants,
+    notifications,
     paiements,
     quitus,
     quitus_semestriels,
@@ -34,3 +35,4 @@ api_router.include_router(quitus_semestriels.router)
 api_router.include_router(etudiants.router)
 api_router.include_router(tableau.router)
 api_router.include_router(scores.router)
+api_router.include_router(notifications.router)
