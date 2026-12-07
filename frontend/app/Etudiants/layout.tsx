@@ -10,7 +10,7 @@ import { useEtudiant, useResiGest } from "@/lib/store";
 const ONGLETS: { href: string; label: string; icon: NomIcone; actifSur?: string[] }[] = [
   { href: "/Etudiants", label: "Ma demande", icon: "file", actifSur: ["/Etudiants/demande"] },
   { href: "/Etudiants/verification", label: "Quitus", icon: "check" },
-  { href: "/Etudiants/solde", label: "Mon solde", icon: "wallet", actifSur: ["/Etudiants/recu"] },
+  { href: "/Etudiants/solde", label: "Mon solde", icon: "wallet" },
   { href: "/Etudiants/profil", label: "Profil", icon: "user" },
 ];
 

@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { useState } from "react";
 import Icon from "@/Component/Icon";
+import Recu from "@/Component/Recu";
 import TitreEcran from "@/Component/TitreEcran";
 import { ANNEE_COURANTE, formatDate, formatFCFA, Paiement } from "@/lib/data";
 import { useEtudiant, useResiGest } from "@/lib/store";
@@ -14,6 +15,7 @@ function libellePaiement(p: Paiement) {
 export default function MonSolde() {
   const { etat, session } = useResiGest();
   const etu = useEtudiant(session?.etudiantId);
+  const [recuOuvert, setRecuOuvert] = useState<string | null>(null);
   if (!etu) return null;
 
   const paiements = etat.paiements.filter((p) => p.etudiantId === etu.id);
@@ -21,11 +23,21 @@ export default function MonSolde() {
   const paye = loyers.filter((p) => p.statut === "valide").reduce((s, p) => s + p.montant, 0);
   const restant = loyers.filter((p) => p.statut === "en_attente").reduce((s, p) => s + p.montant, 0);
   const caution = paiements.find((p) => p.nature === "caution");
+  const recuPaiement = paiements.find((p) => p.id === recuOuvert && p.recu);
   const historique = [...paiements].sort((a, b) => (b.datePaiement ?? b.echeance ?? "").localeCompare(a.datePaiement ?? a.echeance ?? ""));
 
   return (
     <>
       <TitreEcran titre="Mon solde" droite={ANNEE_COURANTE} />
+
+      {recuPaiement && (
+        <Recu
+          p={recuPaiement}
+          etu={etu}
+          chambre={etat.chambres.find((c) => c.occupants.includes(etu.id))}
+          onFermer={() => setRecuOuvert(null)}
+        />
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-box border border-base-300 bg-base-100 p-3">
@@ -87,9 +99,15 @@ export default function MonSolde() {
               <div className="text-right">
                 <p className="text-sm font-bold tabular-nums">{formatFCFA(p.montant)}</p>
                 {p.recu ? (
-                  <Link href={`/Etudiants/recu/${p.id}`} className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                  <button
+                    onClick={() => {
+                      setRecuOuvert(p.id);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  >
                     <Icon name="receipt" className="size-3.5" /> Reçu PDF
-                  </Link>
+                  </button>
                 ) : (
                   <span className="badge badge-xs badge-soft badge-warning mt-1">À régler</span>
                 )}

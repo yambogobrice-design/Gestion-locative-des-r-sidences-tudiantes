@@ -1,33 +1,14 @@
 "use client";
 
-import { useParams } from "next/navigation";
-import Icon from "@/Component/Icon";
-import Logo2iE from "@/Component/Logo2iE";
-import TitreEcran from "@/Component/TitreEcran";
-import { formatDate, formatFCFA, nomComplet } from "@/lib/data";
-import { useResiGest } from "@/lib/store";
+import Icon from "./Icon";
+import Logo2iE from "./Logo2iE";
+import { Chambre, Etudiant, formatDate, formatFCFA, nomComplet, Paiement } from "@/lib/data";
 
 /** Reçu de paiement imprimable (« Reçu PDF » : impression ou enregistrement en PDF par le navigateur). */
-export default function Recu() {
-  const { id } = useParams<{ id: string }>();
-  const { etat, session } = useResiGest();
-  const p = etat.paiements.find((x) => x.id === id && x.etudiantId === session?.etudiantId);
-  const etu = etat.etudiants.find((e) => e.id === p?.etudiantId);
-  const chambre = etat.chambres.find((c) => c.occupants.includes(p?.etudiantId ?? ""));
-
-  if (!p || !p.recu) {
-    return (
-      <>
-        <TitreEcran titre="Reçu" retour="/Etudiants/solde" />
-        <p className="text-sm text-base-content/60">Reçu introuvable.</p>
-      </>
-    );
-  }
-
+export default function Recu({ p, etu, chambre, onFermer }: { p: Paiement; etu?: Etudiant; chambre?: Chambre; onFermer: () => void }) {
   return (
-    <>
-      <TitreEcran titre="Reçu de paiement" retour="/Etudiants/solde" />
-      <article className="zone-impression rounded-box border border-base-300 bg-base-100 p-5 text-sm">
+    <section className="mb-5">
+      <article className="zone-impression rounded-box border border-primary/40 bg-base-100 p-5 text-sm">
         <div className="flex items-start justify-between gap-3">
           <Logo2iE taille="sm" />
           <div className="text-right">
@@ -54,9 +35,14 @@ export default function Recu() {
           </div>
         </dl>
       </article>
-      <button className="btn btn-primary mt-4 w-full print:hidden" onClick={() => window.print()}>
-        <Icon name="printer" className="size-4" /> Imprimer ou enregistrer en PDF
-      </button>
-    </>
+      <div className="mt-3 flex gap-2 print:hidden">
+        <button className="btn btn-primary btn-sm" onClick={() => window.print()}>
+          <Icon name="printer" className="size-4" /> Imprimer ou enregistrer en PDF
+        </button>
+        <button className="btn btn-outline btn-sm border-base-300" onClick={onFermer}>
+          Fermer
+        </button>
+      </div>
+    </section>
   );
 }
