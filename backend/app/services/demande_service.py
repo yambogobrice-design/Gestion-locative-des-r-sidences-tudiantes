@@ -3,16 +3,38 @@
 import uuid
 from typing import Literal
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.exceptions import BusinessError
-from app.models import DemandeLogement, Etudiant, Utilisateur
-from app.models.enums import ActionAudit, StatutDemande
+from app.models import DemandeLogement, Etudiant, QuitusSemestriel, Utilisateur
+from app.models.enums import ActionAudit, StatutDemande, StatutQuitusSemestriel
+from app.models.referentiel import utcnow
 from app.repositories.campus import CampusRepository
 from app.repositories.demande import DemandeRepository
 from app.schemas.demande import DemandeCreate
 from app.services.audit_service import AuditService
+
+# Décisions possibles du gestionnaire selon le statut courant de la demande.
+TRANSITIONS: dict[StatutDemande, set[StatutDemande]] = {
+    StatutDemande.EN_ATTENTE: {
+        StatutDemande.EN_INSTRUCTION,
+        StatutDemande.LISTE_ATTENTE,
+        StatutDemande.VALIDEE,
+        StatutDemande.REJETEE,
+    },
+    StatutDemande.EN_INSTRUCTION: {
+        StatutDemande.LISTE_ATTENTE,
+        StatutDemande.VALIDEE,
+        StatutDemande.REJETEE,
+    },
+    StatutDemande.LISTE_ATTENTE: {
+        StatutDemande.EN_INSTRUCTION,
+        StatutDemande.VALIDEE,
+        StatutDemande.REJETEE,
+    },
+}
 
 
 class DemandeService:
@@ -35,6 +57,15 @@ class DemandeService:
             )
         if self.campus.get(data.campus_id) is None:
             raise BusinessError(404, "CAMPUS_INTROUVABLE", "Campus inconnu.")
+        semestre = data.semestre or f"{data.annee_universitaire}-S1"
+        if not semestre.startswith(data.annee_universitaire):
+            raise BusinessError(
+                422,
+                "SEMESTRE_INCOHERENT",
+                "Le semestre doit appartenir à l'année universitaire demandée.",
+                champs={"semestre": semestre},
+            )
+        self._verifier_quitus(etudiant_user.id, semestre)
         if (
             self.demandes.get_active_by_etudiant_annee(
                 etudiant_user.id, data.annee_universitaire
@@ -78,6 +109,32 @@ class DemandeService:
         self.db.commit()
         return demande
 
+    def _verifier_quitus(self, etudiant_id: uuid.UUID, semestre: str) -> None:
+        """US02 : le dépôt exige le quitus du semestre validé par le comptable (US06, US12)."""
+        statuts = set(
+            self.db.scalars(
+                select(QuitusSemestriel.statut).where(
+                    QuitusSemestriel.etudiant_id == etudiant_id,
+                    QuitusSemestriel.semestre == semestre,
+                )
+            )
+        )
+        if StatutQuitusSemestriel.VALIDE in statuts:
+            return
+        if StatutQuitusSemestriel.EN_ATTENTE in statuts:
+            raise BusinessError(
+                409,
+                "QUITUS_EN_ATTENTE",
+                "Votre quitus du semestre attend la validation du comptable.",
+                champs={"semestre": semestre},
+            )
+        raise BusinessError(
+            409,
+            "QUITUS_NON_VALIDE",
+            "Déposez d'abord votre quitus du semestre auprès de la comptabilité.",
+            champs={"semestre": semestre},
+        )
+
     def lister_miennes(
         self,
         etudiant_id: uuid.UUID,
@@ -113,27 +170,33 @@ class DemandeService:
         self,
         auteur: Utilisateur,
         demande_id: uuid.UUID,
-        statut: Literal["VALIDEE", "REJETEE"],
+        statut: Literal["EN_INSTRUCTION", "LISTE_ATTENTE", "VALIDEE", "REJETEE"],
         motif: str | None,
     ) -> DemandeLogement:
-        """Décision du gestionnaire sur une demande en attente (US03)."""
+        """Instruction et décision du gestionnaire (US03).
+
+        EN_ATTENTE → EN_INSTRUCTION → VALIDEE, LISTE_ATTENTE ou REJETEE ;
+        une demande en liste d'attente peut ensuite être validée ou rejetée.
+        """
         demande = self.demandes.get(demande_id)
         if demande is None:
             raise BusinessError(404, "DEMANDE_INTROUVABLE", "Demande inconnue.")
-        if demande.statut != StatutDemande.EN_ATTENTE:
+        nouveau = StatutDemande(statut)
+        if nouveau not in TRANSITIONS.get(demande.statut, set()):
             raise BusinessError(
                 409,
                 "TRANSITION_INVALIDE",
-                "Cette demande n'est plus en attente : décision impossible.",
+                f"Passage de {demande.statut.value} à {nouveau.value} impossible.",
             )
-        if statut == "REJETEE" and not motif:
+        if nouveau in (StatutDemande.REJETEE, StatutDemande.LISTE_ATTENTE) and not motif:
             raise BusinessError(
-                422, "MOTIF_REQUIS", "Un motif est requis en cas de rejet."
+                422,
+                "MOTIF_REQUIS",
+                "Un motif est requis pour un rejet ou une mise en liste d'attente.",
             )
-        nouveau = (
-            StatutDemande.VALIDEE if statut == "VALIDEE" else StatutDemande.REJETEE
-        )
         demande.statut = nouveau
+        demande.motif = motif
+        demande.date_decision = utcnow()
         self.audit.log(
             auteur.id,
             ActionAudit.VALIDATION,

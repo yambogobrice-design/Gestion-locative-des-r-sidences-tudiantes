@@ -15,6 +15,13 @@ pydantic-settings==2.7.0
 PyJWT==2.10.1
 bcrypt==4.2.1
 
+# --- Formulaires multipart (photos US13) ---
+python-multipart==0.0.20
+
+# --- Passeport de chambre US13 (module ia/, vision par ordinateur sur CPU) ---
+opencv-python-headless==4.12.0.88
+numpy==2.2.6
+
 # --- Documents PDF (recus, quitus) ---
 reportlab==4.2.5
 

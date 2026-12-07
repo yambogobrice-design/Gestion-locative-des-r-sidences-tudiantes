@@ -22,10 +22,23 @@ export default function Modal({
     if (!d) return;
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
+    // Page masquée (navigation conservée par cacheComponents) ou démontée : un dialog
+    // modal resté ouvert rendrait inerte tout le reste du document.
+    return () => {
+      if (d.open) d.close();
+    };
   }, [open]);
 
   return (
-    <dialog ref={ref} className="modal" onClose={onClose}>
+    <dialog
+      ref={ref}
+      className="modal"
+      // L'événement close arrive après coup : on l'ignore si le dialog a été rouvert entre-temps
+      // (double exécution des effets en mode strict).
+      onClose={() => {
+        if (!ref.current?.open) onClose();
+      }}
+    >
       {/* Plein écran : la fenêtre recouvre toute la page */}
       <div className="modal-box flex h-full max-h-none w-full max-w-none flex-col rounded-none p-0">
         <div className="flex items-center justify-between border-b border-base-300 px-5 py-4">

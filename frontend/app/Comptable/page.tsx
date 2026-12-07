@@ -5,7 +5,7 @@ import { EnTetePage } from "@/Component/AppShell";
 import { QuitusBadge } from "@/Component/Badge";
 import Card, { StatCard } from "@/Component/Card";
 import Modal from "@/Component/Modal";
-import { Etudiant, formatDate, formatFCFA, MONTANT_QUITUS, nomComplet } from "@/lib/data";
+import { Etudiant, formatDate, formatFCFA, MONTANT_QUITUS, montantVerse, nomComplet, resteAPayer } from "@/lib/data";
 import { useResiGest } from "@/lib/store";
 
 /** Reste dû sur le versement semestriel : montant attendu moins le montant retrouvé sur le relevé. */
@@ -25,8 +25,8 @@ export default function ValidationQuitus() {
   const traites = etat.etudiants.filter((e) => (e.quitus === "valide" || e.quitus === "rejete") && e.quitusInfo);
   const liste = onglet === "attente" ? enAttente : traites;
   const ecarts = enAttente.filter((e) => resteDu(e) > 0 || e.quitusInfo?.montantRapproche !== e.quitusInfo?.montantDeclare).length;
-  const encaisse = etat.paiements.filter((p) => p.statut === "valide").reduce((s, p) => s + p.montant, 0);
-  const du = etat.paiements.filter((p) => p.statut === "en_attente").reduce((s, p) => s + p.montant, 0);
+  const encaisse = etat.paiements.reduce((s, p) => s + montantVerse(p), 0);
+  const du = etat.paiements.reduce((s, p) => s + resteAPayer(p), 0);
 
   const fermerRefus = () => {
     setRefus(null);
@@ -147,10 +147,9 @@ export default function ValidationQuitus() {
               </button>
               <button
                 className="btn btn-sm btn-error"
-                onClick={() => {
+                onClick={async () => {
                   if (!motif.trim()) return setErreur("Le motif est communiqué à l'étudiant : il est obligatoire.");
-                  dispatch({ type: "deciderQuitus", etudiantId: refus.id, valide: false, motif: motif.trim() });
-                  fermerRefus();
+                  if (await dispatch({ type: "deciderQuitus", etudiantId: refus.id, valide: false, motif: motif.trim() })) fermerRefus();
                 }}
               >
                 Refuser le quitus

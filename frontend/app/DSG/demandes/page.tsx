@@ -152,14 +152,15 @@ function DossierDemande({ demandeId, onClose }: { demandeId: string | null; onCl
   const complet = d.pieces.autorisationAcces && d.pieces.copiePaiement && quitusOk;
   const decidable = ["soumise", "en_instruction", "liste_attente"].includes(d.statut);
 
-  const decider = (statut: StatutDemande) => {
+  const decider = async (statut: StatutDemande) => {
     if ((statut === "rejetee" || statut === "liste_attente") && !motif.trim()) {
       setErreur("Indiquez un motif pour informer l'étudiant.");
       return;
     }
-    dispatch({ type: "decider", demandeId: d.id, statut, motif: motif.trim() || undefined, auteur });
-    setMotif("");
-    setErreur("");
+    if (await dispatch({ type: "decider", demandeId: d.id, statut, motif: motif.trim() || undefined, auteur })) {
+      setMotif("");
+      setErreur("");
+    }
   };
 
   return (

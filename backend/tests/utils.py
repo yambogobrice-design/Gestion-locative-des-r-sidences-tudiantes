@@ -12,9 +12,16 @@ from app.models import (
     DemandeLogement,
     EcheanceLoyer,
     Etudiant,
+    QuitusSemestriel,
     Utilisateur,
 )
-from app.models.enums import GenreBatiment, Role, StatutDemande, TypeChambre
+from app.models.enums import (
+    GenreBatiment,
+    Role,
+    StatutDemande,
+    StatutQuitusSemestriel,
+    TypeChambre,
+)
 
 MDP = "password"
 ANNEE = "2026-2027"
@@ -50,7 +57,10 @@ def creer_etudiant(
     autorisation: bool = True,
     nom: str = "TEST",
     prenom: str = "Etudiant",
+    quitus_valide: bool = True,
+    sexe: str | None = None,
 ) -> Utilisateur:
+    """Étudiant fictif ; par défaut son quitus du S1 est validé (verrou US02)."""
     user = creer_utilisateur(db, identifiant, Role.ETUDIANT, nom, prenom)
     db.add(
         Etudiant(
@@ -58,8 +68,20 @@ def creer_etudiant(
             matricule=matricule,
             annee_academique=ANNEE,
             autorisation_acces_valide=autorisation,
+            sexe=sexe,
         )
     )
+    db.flush()
+    if quitus_valide:
+        db.add(
+            QuitusSemestriel(
+                etudiant_id=user.id,
+                semestre=f"{ANNEE}-S1",
+                montant_declare=Decimal("250000.00"),
+                reference_versement=f"VIR-{matricule}",
+                statut=StatutQuitusSemestriel.VALIDE,
+            )
+        )
     db.commit()
     return user
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { EnTetePage } from "@/Component/AppShell";
 import Card, { StatCard } from "@/Component/Card";
 import Icon from "@/Component/Icon";
-import { aujourdhui, BATIMENTS, CAMPUS, formatDate, formatFCFA, nomComplet, placesLibres } from "@/lib/data";
+import { aujourdhui, BATIMENTS, CAMPUS, formatDate, formatFCFA, nomComplet, placesLibres, resteAPayer } from "@/lib/data";
 import { useResiGest } from "@/lib/store";
 
 const PAR_PAGE = 4;
@@ -43,7 +43,7 @@ export default function TableauDeBordDSG() {
     // Les plus récents d'abord
     .sort((a, b) => b.p.echeance!.localeCompare(a.p.echeance!));
   const enRetard = impayes.filter((i) => i.enRetard);
-  const montantRetard = enRetard.reduce((s, i) => s + i.p.montant, 0);
+  const montantRetard = enRetard.reduce((s, i) => s + resteAPayer(i.p), 0);
   const pages = Math.max(1, Math.ceil(impayes.length / PAR_PAGE));
   const pageCourante = Math.min(page, pages - 1);
   const visibles = impayes.slice(pageCourante * PAR_PAGE, (pageCourante + 1) * PAR_PAGE);
@@ -58,7 +58,7 @@ export default function TableauDeBordDSG() {
   const exporterExcel = () =>
     telechargerCSV(`resigest-impayes-${jour}.csv`, [
       ["Étudiant", "Matricule", "Chambre", "Échéance", "Montant dû (FCFA)", "Statut"],
-      ...impayes.map((i) => [nomComplet(i.e), i.e?.matricule ?? "", i.chambre, formatDate(i.p.echeance!), i.p.montant, i.enRetard ? "Impayé" : "En attente"]),
+      ...impayes.map((i) => [nomComplet(i.e), i.e?.matricule ?? "", i.chambre, formatDate(i.p.echeance!), resteAPayer(i.p), i.enRetard ? "Impayé" : "En attente"]),
     ]);
 
   return (
@@ -148,7 +148,7 @@ export default function TableauDeBordDSG() {
                   <td className="font-mono text-xs">{e?.matricule}</td>
                   <td className="font-mono text-xs">{chambre}</td>
                   <td className="text-base-content/70">{formatDate(p.echeance!)}</td>
-                  <td className="text-right font-medium tabular-nums">{formatFCFA(p.montant)}</td>
+                  <td className="text-right font-medium tabular-nums">{formatFCFA(resteAPayer(p))}</td>
                   <td>
                     <span className={`badge badge-sm badge-soft ${retard ? "badge-error" : "badge-warning"}`}>{retard ? "Impayé" : "En attente"}</span>
                   </td>

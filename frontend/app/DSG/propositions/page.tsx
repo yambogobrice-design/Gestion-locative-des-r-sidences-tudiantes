@@ -95,12 +95,13 @@ function DetailProposition({ p, etudiant }: { p: Passeport; etudiant: string }) 
   const [erreur, setErreur] = useState("");
   const decide = p.statut === "VALIDEE";
 
-  function decider() {
+  async function decider() {
     const retenue = mode === "proposee" ? proposee : Number(montant.replace(/\s/g, ""));
     if (!Number.isFinite(retenue) || retenue < 0) return setErreur("Saisissez un montant valide.");
     if (retenue > p.caution) return setErreur("La retenue ne peut pas dépasser la caution versée.");
     if (!motif.trim()) return setErreur("Indiquez le motif de votre décision.");
-    dispatch({ type: "deciderRetenue", passeportId: p.id, retenue, motif: motif.trim(), auteur: session?.nom ?? "Gestionnaire DSG" });
+    setErreur("");
+    await dispatch({ type: "deciderRetenue", passeportId: p.id, retenue, motif: motif.trim(), auteur: session?.nom ?? "Gestionnaire DSG" });
   }
 
   return (

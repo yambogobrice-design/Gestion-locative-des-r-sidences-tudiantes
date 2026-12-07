@@ -18,18 +18,21 @@ export default function DemandeLogement() {
   const [renouvellement, setRenouvellement] = useState(false);
   const [chambreActuelle, setChambreActuelle] = useState("");
   const [avecCaution, setAvecCaution] = useState(true);
-  // Simule la réponse 409 DEMANDE_ACTIVE de l'API, affichée au niveau de l'année
+  // Contrôle anticipé de la règle DEMANDE_ACTIVE de l'API, affiché au niveau de l'année
   const [demandeActive, setDemandeActive] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
   if (!etu) return null;
 
   const quitusValide = etu.quitus === "valide";
+  const autorise = etu.autorisationAcces;
 
-  function envoyer(e: React.FormEvent) {
+  async function envoyer(e: React.FormEvent) {
     e.preventDefault();
-    if (!etu || !quitusValide) return;
+    if (!etu || !quitusValide || !autorise) return;
     const active = etat.demandes.some((d) => d.etudiantId === etu.id && d.annee === annee && d.statut !== "rejetee");
     if (active) return setDemandeActive(true);
-    dispatch({
+    setEnvoi(true);
+    const ok = await dispatch({
       type: "deposer",
       etudiantId: etu.id,
       annee,
@@ -39,7 +42,8 @@ export default function DemandeLogement() {
       avecCaution,
       auteur: `${etu.prenom} ${etu.nom}`,
     });
-    router.push("/Etudiants");
+    setEnvoi(false);
+    if (ok) router.push("/Etudiants");
   }
 
   return (
@@ -57,6 +61,12 @@ export default function DemandeLogement() {
           <Link href="/Etudiants/verification" className="link font-medium">
             Voir mon quitus
           </Link>
+        </Bandeau>
+      )}
+
+      {quitusValide && !autorise && (
+        <Bandeau ton="warning" titre="Autorisation d'accès manquante" className="mb-4">
+          Votre autorisation d&apos;accès au service de logement n&apos;est pas valide pour cette année. Rapprochez-vous de la DSG.
         </Bandeau>
       )}
 
@@ -128,8 +138,8 @@ export default function DemandeLogement() {
           </label>
         </div>
 
-        <button className="btn btn-primary w-full" disabled={!quitusValide}>
-          Envoyer la demande
+        <button className="btn btn-primary w-full" disabled={!quitusValide || !autorise || envoi}>
+          {envoi ? <span className="loading loading-spinner loading-sm" /> : "Envoyer la demande"}
         </button>
       </form>
     </>

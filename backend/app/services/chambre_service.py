@@ -66,6 +66,27 @@ class ChambreService:
         self.db.commit()
         return chambre
 
+    def basculer_maintenance(
+        self, auteur: Utilisateur, chambre_id: uuid.UUID, en_maintenance: bool
+    ) -> Chambre:
+        """Retire une chambre libre de l'attribution, ou la remet en service."""
+        chambre = self.chambres.get(chambre_id)
+        if chambre is None:
+            raise BusinessError(404, "CHAMBRE_INTROUVABLE", "Chambre inconnue.")
+        if en_maintenance and chambre.places_disponibles < chambre.capacite:
+            raise BusinessError(
+                409,
+                "CHAMBRE_OCCUPEE",
+                "Une chambre occupée ne peut pas passer en maintenance.",
+            )
+        chambre.en_maintenance = en_maintenance
+        self.audit.log(
+            auteur.id, ActionAudit.MODIFICATION, "chambre", chambre.id,
+            {"en_maintenance": en_maintenance},
+        )
+        self.db.commit()
+        return chambre
+
     def lister(
         self,
         campus_id: uuid.UUID | None,

@@ -169,7 +169,7 @@ export default function AttributionPage() {
                         <span className="font-medium text-success">
                           {libres} place{libres > 1 ? "s" : ""} disponible{libres > 1 ? "s" : ""}
                         </span>
-                        <span className="ml-3 font-semibold">{formatFCFA(TARIFS.loyer[c.type])} / semestre</span>
+                        <span className="ml-3 font-semibold">{formatFCFA(c.loyerSemestre ?? TARIFS.loyer[c.type])} / semestre</span>
                       </p>
                     </div>
                     <button className={`btn btn-sm ${i === 0 || choisie ? "btn-primary" : "btn-outline border-base-300"}`} onClick={() => setChambreChoisie(c.id)}>
@@ -182,8 +182,9 @@ export default function AttributionPage() {
                       etudiant={`${etu.prenom} ${etu.nom} (${etu.matricule})`}
                       avecCaution={demande.avecCaution}
                       onClose={() => setChambreChoisie(null)}
-                      onConfirm={(exceptionnelle) => {
-                        dispatch({ type: "attribuer", demandeId: demande.id, chambreId: c.id, exceptionnelle, auteur: session?.nom ?? "Gestionnaire DSG" });
+                      onConfirm={async (exceptionnelle) => {
+                        const ok = await dispatch({ type: "attribuer", demandeId: demande.id, chambreId: c.id, exceptionnelle, auteur: session?.nom ?? "Gestionnaire DSG" });
+                        if (!ok) return;
                         setSucces(
                           `Chambre ${c.id} attribuée à ${etu.prenom} ${etu.nom}. Le concierge peut remettre les clés ; ${
                             demande.avecCaution ? "le loyer et la caution sont transmis" : "le loyer est transmis"
@@ -215,7 +216,7 @@ function ConfirmationAttribution({
   etudiant: string;
   avecCaution: boolean;
   onClose: () => void;
-  onConfirm: (ex?: { debut: string; fin: string; autorisePar: string }) => void;
+  onConfirm: (ex?: { debut: string; fin: string; autorisePar: string }) => Promise<void>;
 }) {
   const [exceptionnelle, setExceptionnelle] = useState(false);
   const [debut, setDebut] = useState("");
@@ -234,7 +235,7 @@ function ConfirmationAttribution({
   const lignes: [string, React.ReactNode][] = [
     ["Étudiant(e)", etudiant],
     ["Chambre attribuée", <span key="c" className="font-mono text-primary">{chambre.id} ({chambre.type})</span>],
-    ["Loyer semestriel", formatFCFA(TARIFS.loyer[chambre.type])],
+    ["Loyer semestriel", formatFCFA(chambre.loyerSemestre ?? TARIFS.loyer[chambre.type])],
     ["Caution", avecCaution ? formatFCFA(TARIFS.caution) : "Non demandée"],
   ];
 

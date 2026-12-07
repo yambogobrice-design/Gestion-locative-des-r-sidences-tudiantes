@@ -19,7 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.models.enums import StatutDemande, TypeChambre
+from app.models.enums import StatutDemande, TypeChambre, TypeEtatDesLieux
 from app.models.referentiel import utcnow
 
 if TYPE_CHECKING:
@@ -29,7 +29,9 @@ if TYPE_CHECKING:
     from app.models.referentiel import Campus, Chambre
     from app.models.utilisateur import Etudiant
 
-STATUTS_ACTIFS_SQL = "statut IN ('EN_ATTENTE', 'VALIDEE', 'ATTRIBUEE')"
+STATUTS_ACTIFS_SQL = (
+    "statut IN ('EN_ATTENTE', 'EN_INSTRUCTION', 'LISTE_ATTENTE', 'VALIDEE', 'ATTRIBUEE')"
+)
 
 
 class DemandeLogement(Base):
@@ -38,7 +40,8 @@ class DemandeLogement(Base):
     __tablename__ = "demande_logement"
     __table_args__ = (
         CheckConstraint(
-            "statut IN ('EN_ATTENTE', 'VALIDEE', 'ATTRIBUEE', 'REJETEE', 'CLOTUREE')",
+            "statut IN ('EN_ATTENTE', 'EN_INSTRUCTION', 'LISTE_ATTENTE', 'VALIDEE', "
+            "'ATTRIBUEE', 'REJETEE', 'CLOTUREE')",
             name="ck_demande_statut",
         ),
         # Une seule demande active par étudiant et année universitaire (MLD §5.2).
@@ -67,17 +70,39 @@ class DemandeLogement(Base):
     renouvellement: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     avec_caution: Mapped[bool] = mapped_column(Boolean, nullable=False)
     statut: Mapped[StatutDemande] = mapped_column(
-        SAEnum(StatutDemande, native_enum=False, length=12, create_constraint=True),
+        SAEnum(StatutDemande, native_enum=False, length=16, create_constraint=True),
         nullable=False,
         default=StatutDemande.EN_ATTENTE,
     )
     date_depot: Mapped[datetime] = mapped_column(nullable=False, default=utcnow)
+    # Dernière décision du gestionnaire (rejet, liste d'attente) affichée à l'étudiant.
+    motif: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    date_decision: Mapped[datetime | None] = mapped_column(nullable=True)
 
     etudiant: Mapped["Etudiant"] = relationship(back_populates="demandes")
     campus: Mapped["Campus"] = relationship()
     attribution: Mapped["Attribution | None"] = relationship(
         back_populates="demande", uselist=False
     )
+
+    @property
+    def attribution_id(self) -> uuid.UUID | None:
+        return self.attribution.id if self.attribution else None
+
+    @property
+    def chambre_id(self) -> uuid.UUID | None:
+        return self.attribution.chambre_id if self.attribution else None
+
+    @property
+    def chambre_libelle(self) -> str | None:
+        if self.attribution is None:
+            return None
+        chambre = self.attribution.chambre
+        return f"{chambre.batiment.code}-{chambre.numero}"
+
+    @property
+    def cles_remises(self) -> bool:
+        return bool(self.attribution and self.attribution.cles_remises)
 
 
 class Attribution(Base):
@@ -110,3 +135,7 @@ class Attribution(Base):
     quitus: Mapped["Quitus | None"] = relationship(
         back_populates="attribution", uselist=False
     )
+
+    @property
+    def sortie_constatee(self) -> bool:
+        return any(e.type == TypeEtatDesLieux.SORTIE for e in self.etats_des_lieux)

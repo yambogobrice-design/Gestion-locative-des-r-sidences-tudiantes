@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     # Démonstration : nombre de mois couverts par un loyer semestriel
     LOYER_SEMESTRE: int = 6
 
+    # Démonstration : caution demandée à l'attribution (hors renouvellement), en FCFA
+    CAUTION_FCFA: int = 50000
+
+    # Passeport de chambre (US13) : dossier contenant le paquet passeport_chambre.
+    # Vide = dossier ia/ du dépôt, à côté de backend/.
+    IA_DIR: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )

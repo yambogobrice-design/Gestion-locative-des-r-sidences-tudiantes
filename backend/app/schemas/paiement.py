@@ -40,3 +40,22 @@ class PaiementOut(ORMModel):
     solde: Money
     periode_concernee: str | None = None
     date_versement: date
+
+
+class SuiviPaiementOut(BaseModel):
+    """Ligne de suivi : une échéance de loyer ou la caution d'une attribution."""
+
+    id: str
+    etudiant_id: uuid.UUID
+    attribution_id: uuid.UUID
+    chambre: str
+    nature: TypePaiement
+    periode_concernee: str | None = None
+    date_echeance: date | None = None
+    montant_du: Money
+    montant_verse: Money
+    solde: Money
+    statut: str  # EN_ATTENTE, PARTIEL ou REGLE
+    numero_recu: str | None = None
+    paiement_id: uuid.UUID | None = None
+    date_versement: date | None = None

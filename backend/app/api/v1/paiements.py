@@ -10,7 +10,7 @@ from app.api.deps import require_roles
 from app.core.database import get_db
 from app.models import Utilisateur
 from app.models.enums import Role
-from app.schemas.paiement import PaiementCreate, PaiementOut
+from app.schemas.paiement import PaiementCreate, PaiementOut, SuiviPaiementOut
 from app.services.paiement_service import PaiementService
 
 router = APIRouter(prefix="/paiements", tags=["Paiements"])
@@ -33,6 +33,18 @@ def enregistrer_paiement(
         periode_concernee=paiement.periode_concernee,
         date_versement=paiement.date_versement,
     )
+
+
+@router.get("/suivi", response_model=list[SuiviPaiementOut])
+def suivre_paiements(
+    user: Utilisateur = Depends(
+        require_roles(
+            Role.COMPTABLE, Role.GESTIONNAIRE_DSG, Role.RESPONSABLE_DSG, Role.ETUDIANT
+        )
+    ),
+    db: Session = Depends(get_db),
+):
+    return PaiementService(db).suivi(user)
 
 
 @router.get("/{paiement_id}/recu")

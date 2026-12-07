@@ -4,15 +4,24 @@ import uuid
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 
+from app.core.config import settings
 from app.exceptions import BusinessError
-from app.models import Etudiant, Paiement, Utilisateur
-from app.models.enums import ActionAudit, TypePaiement
+from app.models import (
+    Attribution,
+    Chambre,
+    DemandeLogement,
+    Etudiant,
+    Paiement,
+    Utilisateur,
+)
+from app.models.enums import ActionAudit, Role, TypePaiement
 from app.repositories.attribution import AttributionRepository
 from app.repositories.echeance import EcheanceRepository
 from app.repositories.paiement import PaiementRepository
-from app.schemas.paiement import PaiementCreate
+from app.schemas.paiement import PaiementCreate, SuiviPaiementOut
 from app.services.audit_service import AuditService
 from app.services.pdf_service import PdfService
 
@@ -182,3 +191,77 @@ class PaiementService:
         )
         self.db.commit()
         return Path(chemin)
+
+    def suivi(self, user: Utilisateur) -> list[SuiviPaiementOut]:
+        """Échéances et cautions des attributions actives (écrans comptable et étudiant).
+
+        L'étudiant ne voit que ses propres lignes.
+        """
+        requete = (
+            select(Attribution)
+            .join(DemandeLogement, Attribution.demande_id == DemandeLogement.id)
+            .where(Attribution.active.is_(True))
+            .options(
+                selectinload(Attribution.demande),
+                selectinload(Attribution.chambre).selectinload(Chambre.batiment),
+                selectinload(Attribution.echeances),
+                selectinload(Attribution.paiements),
+            )
+            .order_by(Attribution.date_attribution)
+        )
+        if user.role == Role.ETUDIANT:
+            requete = requete.where(DemandeLogement.etudiant_id == user.id)
+        lignes: list[SuiviPaiementOut] = []
+        for attribution in self.db.scalars(requete).all():
+            etudiant_id = attribution.demande.etudiant_id
+            chambre = f"{attribution.chambre.batiment.code}-{attribution.chambre.numero}"
+            for echeance in sorted(attribution.echeances, key=lambda e: e.date_echeance):
+                versements = [
+                    p for p in attribution.paiements if p.echeance_id == echeance.id
+                ]
+                lignes.append(
+                    self._ligne(
+                        str(echeance.id), etudiant_id, attribution.id, chambre,
+                        TypePaiement.LOYER, echeance.periode_concernee,
+                        echeance.montant_du, versements, echeance.date_echeance,
+                    )
+                )
+            if attribution.demande.avec_caution:
+                versements = [
+                    p for p in attribution.paiements if p.type == TypePaiement.CAUTION
+                ]
+                periode = versements[0].periode_concernee if versements else None
+                lignes.append(
+                    self._ligne(
+                        f"caution-{attribution.id}", etudiant_id, attribution.id,
+                        chambre, TypePaiement.CAUTION, periode,
+                        Decimal(settings.CAUTION_FCFA), versements,
+                    )
+                )
+        return lignes
+
+    @staticmethod
+    def _ligne(
+        ident, etudiant_id, attribution_id, chambre, nature, periode, du, versements,
+        date_echeance=None,
+    ) -> SuiviPaiementOut:
+        verse = sum((p.montant for p in versements), Decimal("0.00"))
+        solde = max(Decimal(du) - verse, Decimal("0.00"))
+        # Le numéro de reçu, croissant dans l'année, départage deux versements du même jour.
+        dernier = max(versements, key=lambda p: (p.date_versement, p.numero_recu), default=None)
+        return SuiviPaiementOut(
+            id=ident,
+            etudiant_id=etudiant_id,
+            attribution_id=attribution_id,
+            chambre=chambre,
+            nature=nature,
+            periode_concernee=periode,
+            date_echeance=date_echeance,
+            montant_du=Decimal(du),
+            montant_verse=verse,
+            solde=solde,
+            statut="REGLE" if solde == 0 else ("PARTIEL" if verse > 0 else "EN_ATTENTE"),
+            numero_recu=dernier.numero_recu if dernier else None,
+            paiement_id=dernier.id if dernier else None,
+            date_versement=dernier.date_versement if dernier else None,
+        )

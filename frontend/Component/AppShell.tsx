@@ -2,31 +2,32 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import React, { useEffect } from "react";
-import { COMPTES_DEMO, LIBELLES_ROLE, Role } from "@/lib/data";
+import { ACCUEIL_ROLE, LIBELLES_ROLE, Role } from "@/lib/data";
 import { useResiGest } from "@/lib/store";
 import Navbar from "./Navbar";
 import Sidebar, { ItemNavigation, itemActif } from "./Sidebar";
 
-/** Connexion automatique au profil de démonstration de l'espace ouvert directement par URL. */
+/** Session de l'espace ouvert : sans session, retour à la connexion ; autre profil, retour à son espace. */
 export function useSessionEspace(role: Role) {
-  const { session, pret, connecter } = useResiGest();
+  const { session, pret } = useResiGest();
+  const router = useRouter();
   const autorise = session?.role === role;
-  // TEMPORAIRE (pas de backend) : pas de contrôle d'accès.
-  // À remplacer par une vraie vérification de session quand l'API sera prête.
   useEffect(() => {
-    if (pret && !autorise) {
-      const demo = COMPTES_DEMO.find((c) => c.role === role)!;
-      connecter({ role, nom: demo.nom, email: demo.email, etudiantId: demo.etudiantId });
-    }
-  }, [pret, autorise, role, connecter]);
+    if (pret && !autorise) router.replace(session ? ACCUEIL_ROLE[session.role] : "/Connexion");
+  }, [pret, autorise, session, router]);
   return pret && autorise ? session : null;
 }
 
-export function Chargement() {
+export function Chargement({ children }: { children?: React.ReactNode }) {
   return (
-    <div className="grid min-h-screen place-items-center">
-      <span className="loading loading-spinner loading-lg text-primary" />
-    </div>
+    <>
+      <div className="grid min-h-screen place-items-center">
+        <span className="loading loading-spinner loading-lg text-primary" />
+      </div>
+      {/* La page reste dans l'arbre (masquée) pendant le chargement de la session : Next.js
+          peut ainsi la pré-rendre et valider la navigation instantanée (cacheComponents). */}
+      {children && <div hidden>{children}</div>}
+    </>
   );
 }
 
@@ -47,7 +48,7 @@ export default function AppShell({
   const router = useRouter();
   const pathname = usePathname();
 
-  if (!session) return <Chargement />;
+  if (!session) return <Chargement>{children}</Chargement>;
 
   const drawerId = `drawer-${role}`;
   return (
@@ -64,7 +65,11 @@ export default function AppShell({
             router.replace("/Connexion");
           }}
         />
-        <main className="w-full flex-1 px-4 py-6 lg:px-8">{children}</main>
+        {/* Clé sur l'utilisateur : un changement de compte remonte les pages, sans reprendre
+            les saisies en cours du compte précédent (état conservé par cacheComponents). */}
+        <main key={session.identifiant} className="w-full flex-1 px-4 py-6 lg:px-8">
+          {children}
+        </main>
       </div>
       <div className="drawer-side z-30">
         <label htmlFor={drawerId} className="drawer-overlay" aria-label="Fermer le menu" />

@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import DemandeLogement, Etudiant
+from app.models import Attribution, Chambre, DemandeLogement, Etudiant
 from app.models.enums import StatutDemande
 
 
@@ -64,7 +64,12 @@ class DemandeRepository:
             )
             or 0
         )
-        requete = select(DemandeLogement)
+        # Chambre attribuée affichée sur chaque ligne : chargée par requêtes groupées.
+        requete = select(DemandeLogement).options(
+            selectinload(DemandeLogement.attribution)
+            .selectinload(Attribution.chambre)
+            .selectinload(Chambre.batiment)
+        )
         if avec_etudiant:
             requete = requete.options(
                 selectinload(DemandeLogement.etudiant).selectinload(Etudiant.utilisateur)

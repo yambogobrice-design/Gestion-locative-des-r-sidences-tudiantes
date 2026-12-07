@@ -24,6 +24,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Ne pas intercepter les fichiers internes de Next ni les fichiers statiques (image.png…)
-  matcher: ["/((?!_next/|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)"],
+  // Ne pas intercepter les fichiers internes de Next, les fichiers statiques (image.png…)
+  // ni les appels à l'API relayés vers le backend (photos du passeport de chambre).
+  matcher: ["/((?!_next/|api/|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)"],
 };

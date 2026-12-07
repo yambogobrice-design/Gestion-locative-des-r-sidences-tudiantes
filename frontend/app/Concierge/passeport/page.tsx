@@ -5,8 +5,6 @@ import { EnTetePage } from "@/Component/AppShell";
 import Card, { Bandeau } from "@/Component/Card";
 import Icon from "@/Component/Icon";
 import {
-  analyserPhotos,
-  aujourdhui,
   Constat,
   formatFCFA,
   LIBELLES_CONSTAT,
@@ -14,9 +12,7 @@ import {
   LIBELLES_GRAVITE,
   montantConstat,
   nomComplet,
-  Passeport,
   retenueProposee,
-  TARIFS,
   ZONES,
 } from "@/lib/data";
 import { useResiGest } from "@/lib/store";
@@ -29,14 +25,17 @@ const COULEURS_STATUT: Record<Constat["statut"], string> = {
   REJETE: "#475569",
 };
 
+/** Paire de photos d'une zone, gardée dans le navigateur : le serveur ne conserve pas les photos. */
+type PaireLocale = { zone: string; entree: string; sortie: string };
+
 /**
- * Illustration de la photo d'une zone, en attendant les vraies photos du module ia/.
- * Les dégradations sont dessinées aux positions renvoyées par l'analyse et encadrées.
+ * Illustration d'une zone, affichée quand les photos ne sont plus dans le navigateur
+ * (page rechargée) : les dégradations sont dessinées aux positions renvoyées par l'analyse.
  */
 function PhotoZone({ zone, constats, cote }: { zone: string; constats: Constat[]; cote: "entree" | "sortie" }) {
-  const visibles = constats.filter((c) => cote === "sortie" || c.statut === "PREEXISTANT");
+  const visibles = constats.filter((c) => c.bbox && (cote === "sortie" || c.statut === "PREEXISTANT"));
   return (
-    <svg viewBox="0 0 100 70" className="w-full rounded-field border border-base-300 bg-[#efe6d8]" role="img" aria-label={`Photo ${cote === "entree" ? "d'entrée" : "de sortie"} · ${ZONES[zone]}`}>
+    <svg viewBox="0 0 100 70" className="w-full rounded-field border border-base-300 bg-[#efe6d8]" role="img" aria-label={`Illustration ${cote === "entree" ? "d'entrée" : "de sortie"} · ${ZONES[zone] ?? zone}`}>
       <rect x="0" y="52" width="100" height="18" fill="#d8c6aa" />
       {zone === "porte" && <rect x="35" y="8" width="30" height="44" fill="#b08a5a" stroke="#7a5a35" />}
       {zone === "porte" && <circle cx="60" cy="32" r="1.5" fill="#444" />}
@@ -50,10 +49,11 @@ function PhotoZone({ zone, constats, cote }: { zone: string; constats: Constat[]
       {zone === "sol" && <rect x="0" y="20" width="100" height="50" fill="#cdb894" />}
       {zone === "salle_eau" && <rect x="35" y="30" width="30" height="22" rx="3" fill="#f4f4f4" stroke="#999" />}
       {visibles.map((c) => {
-        const x = c.bbox.x * 100;
-        const y = c.bbox.y * 70;
-        const l = c.bbox.l * 100;
-        const h = c.bbox.h * 70;
+        const b = c.bbox!;
+        const x = b.x * 100;
+        const y = b.y * 70;
+        const l = b.l * 100;
+        const h = b.h * 70;
         const couleur = COULEURS_STATUT[c.statut];
         return (
           <g key={c.id}>
@@ -69,6 +69,138 @@ function PhotoZone({ zone, constats, cote }: { zone: string; constats: Constat[]
   );
 }
 
+/** Photo prise par le concierge ; sur la sortie, chaque constat est encadré à sa position. */
+function PhotoReelle({ src, constats, cote, zone }: { src: string; constats: Constat[]; cote: "entree" | "sortie"; zone: string }) {
+  return (
+    <div className="relative overflow-hidden rounded-field border border-base-300">
+      {/* Photo locale (adresse blob:) : l'optimisation d'image de Next.js ne s'applique pas. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={`Photo ${cote === "entree" ? "d'entrée" : "de sortie"} · ${ZONES[zone] ?? zone}`} className="block w-full" />
+      {cote === "sortie" &&
+        constats
+          .filter((c) => c.bbox)
+          .map((c) => (
+            <span
+              key={c.id}
+              title={c.id}
+              className="absolute border-2"
+              style={{
+                left: `${c.bbox!.x * 100}%`,
+                top: `${c.bbox!.y * 100}%`,
+                width: `${c.bbox!.l * 100}%`,
+                height: `${c.bbox!.h * 100}%`,
+                borderColor: COULEURS_STATUT[c.statut],
+                borderStyle: c.statut === "REJETE" ? "dashed" : "solid",
+              }}
+            />
+          ))}
+    </div>
+  );
+}
+
+/**
+ * Réduit une photo de téléphone (souvent plus de 8 Mo, limite de l'API) en JPEG de 2000 px au plus :
+ * l'envoi est plus rapide et reste accepté. Si le navigateur ne sait pas la décoder, l'original part tel quel.
+ */
+async function reduirePhoto(photo: File): Promise<Blob> {
+  try {
+    const image = await createImageBitmap(photo);
+    const echelle = Math.min(1, 2000 / Math.max(image.width, image.height));
+    const toile = document.createElement("canvas");
+    toile.width = Math.round(image.width * echelle);
+    toile.height = Math.round(image.height * echelle);
+    toile.getContext("2d")!.drawImage(image, 0, 0, toile.width, toile.height);
+    image.close();
+    const jpeg = await new Promise<Blob | null>((ok) => toile.toBlob(ok, "image/jpeg", 0.9));
+    return jpeg ?? photo;
+  } catch {
+    return photo;
+  }
+}
+
+/** Envoi des paires de photos (entrée du dossier de la chambre, sortie prise sur place), zone par zone. */
+function EnvoiPhotos({ attributionUuid, onAnalyse }: { attributionUuid: string; onAnalyse: (paires: PaireLocale[]) => void }) {
+  const { dispatch } = useResiGest();
+  type Ligne = { cle: number; zone: string; entree: File | null; sortie: File | null };
+  const [lignes, setLignes] = useState<Ligne[]>([{ cle: 0, zone: "mur_lit", entree: null, sortie: null }]);
+  const [erreur, setErreur] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+
+  const modifier = (cle: number, maj: Partial<Ligne>) => {
+    setLignes((ls) => ls.map((l) => (l.cle === cle ? { ...l, ...maj } : l)));
+    setErreur("");
+  };
+
+  async function analyser() {
+    if (lignes.some((l) => !l.entree || !l.sortie)) return setErreur("Ajoutez la photo d'entrée et la photo de sortie de chaque zone.");
+    setEnvoi(true);
+    const formulaire = new FormData();
+    for (const l of lignes) {
+      formulaire.append("zones", l.zone);
+      formulaire.append("photos_entree", await reduirePhoto(l.entree!), "entree.jpg");
+      formulaire.append("photos_sortie", await reduirePhoto(l.sortie!), "sortie.jpg");
+    }
+    const ok = await dispatch({ type: "analyserPasseport", attributionUuid, formulaire });
+    setEnvoi(false);
+    if (ok) onAnalyse(lignes.map((l) => ({ zone: l.zone, entree: URL.createObjectURL(l.entree!), sortie: URL.createObjectURL(l.sortie!) })));
+  }
+
+  return (
+    <div className="mt-4 space-y-3 border-t border-base-300 pt-4">
+      <p className="text-xs text-base-content/70">Photo d&apos;entrée (dossier de la chambre) et photo de sortie, prises sous le même angle.</p>
+      {lignes.map((l) => (
+        <div key={l.cle} className="space-y-2 rounded-field border border-base-300 p-2">
+          <div className="flex items-center gap-2">
+            <select className="select select-sm flex-1" value={l.zone} onChange={(e) => modifier(l.cle, { zone: e.target.value })} aria-label="Zone photographiée">
+              {Object.entries(ZONES).map(([code, libelle]) => (
+                <option key={code} value={code}>
+                  {libelle}
+                </option>
+              ))}
+            </select>
+            {lignes.length > 1 && (
+              <button className="btn btn-ghost btn-xs btn-square" aria-label="Retirer la zone" onClick={() => setLignes((ls) => ls.filter((x) => x.cle !== l.cle))}>
+                <Icon name="x" className="size-3.5" />
+              </button>
+            )}
+          </div>
+          {(["entree", "sortie"] as const).map((cote) => (
+            <label key={cote} className="block text-xs">
+              <span className="mb-0.5 block font-semibold">{cote === "entree" ? "Photo d'entrée" : "Photo de sortie"}</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="file-input file-input-xs w-full"
+                onChange={(e) => modifier(l.cle, { [cote]: e.target.files?.[0] ?? null })}
+              />
+            </label>
+          ))}
+        </div>
+      ))}
+      {lignes.length < 12 && (
+        <button
+          className="btn btn-ghost btn-xs"
+          onClick={() => setLignes((ls) => [...ls, { cle: Math.max(...ls.map((x) => x.cle)) + 1, zone: "porte", entree: null, sortie: null }])}
+        >
+          <Icon name="plus" className="size-3.5" /> Ajouter une zone
+        </button>
+      )}
+      {erreur && <p className="text-xs text-error">{erreur}</p>}
+      <button className="btn btn-primary btn-sm w-full" disabled={envoi} onClick={analyser}>
+        {envoi ? (
+          <>
+            <span className="loading loading-spinner loading-sm" /> Analyse en cours…
+          </>
+        ) : (
+          <>
+            <Icon name="camera" className="size-4" /> Analyser les photos
+          </>
+        )}
+      </button>
+    </div>
+  );
+}
+
 export default function PasseportSortie() {
   const { etat, dispatch, session } = useResiGest();
   const auteur = session?.nom ?? "Concierge";
@@ -78,64 +210,84 @@ export default function PasseportSortie() {
   const [etudiantId, setEtudiantId] = useState<string | null>(null);
   const [zone, setZone] = useState<string | null>(null);
   const [envoye, setEnvoye] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<Record<string, PaireLocale[]>>({});
+  const [aEcarter, setAEcarter] = useState<string | null>(null);
+  const [motifEcart, setMotifEcart] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [reprise, setReprise] = useState<{ motif: string } | null>(null);
 
   const chambre = etat.chambres.find((c) => c.id === chambreId);
+  const attribution = etat.attributions.find((a) => a.chambreId === chambreId && a.etudiantId === etudiantId && !a.sortieConstatee);
   const passeport = etat.passeports.find((p) => p.chambreId === chambreId && p.etudiantId === etudiantId && p.statut === "ANALYSE");
   const enCours = etat.passeports.filter((p) => p.statut === "ANALYSE");
   const nom = (id: string) => nomComplet(etat.etudiants.find((e) => e.id === id));
+  const paires = passeport?.attributionUuid ? photos[passeport.attributionUuid] : undefined;
 
   function scanner(e: React.FormEvent) {
     e.preventDefault();
-    // Le QR collé sur la porte contient « RESIGEST:<chambre> » ; le code imprimé dessous est accepté aussi.
-    const code = qr.trim().toUpperCase().replace(/^RESIGEST:/, "");
-    const c = etat.chambres.find((x) => x.id === code);
-    if (!c) return setErreurQr("QR inconnu : vérifiez le code de la chambre (ex. B2-104).");
-    if (c.occupants.length === 0) return setErreurQr(`La chambre ${c.id} n'a aucune attribution active.`);
+    // Le QR collé sur la porte contient « RESIGEST:<chambre> » ; le code imprimé dessous est accepté aussi,
+    // quelle que soit sa saisie : « B10-103 », « b10 103 », « B10103 », ou le seul numéro s'il est unique.
+    const compact = (s: string) => s.toUpperCase().replace(/^\s*RESIGEST:/, "").replace(/[^A-Z0-9]/g, "");
+    const code = compact(qr);
+    const exactes = etat.chambres.filter((x) => compact(x.id) === code);
+    const parNumero = etat.chambres.filter((x) => compact(x.numero) === code);
+    const trouvees = exactes.length > 0 ? exactes : parNumero;
+    const occupees = etat.chambres.filter((x) => x.occupants.length > 0).map((x) => x.id);
+    if (trouvees.length > 1) return setErreurQr(`Plusieurs chambres portent le numéro ${qr.trim()} : précisez le bâtiment (ex. ${trouvees[0].id}).`);
+    const c = trouvees[0];
+    if (!c)
+      return setErreurQr(
+        `QR inconnu : vérifiez le code de la chambre.${occupees.length ? ` Chambres occupées : ${occupees.join(", ")}.` : ""}`,
+      );
+    if (c.occupants.length === 0)
+      return setErreurQr(`La chambre ${c.id} n'a aucune attribution active.${occupees.length ? ` Chambres occupées : ${occupees.join(", ")}.` : ""}`);
     setErreurQr("");
     setEnvoye(null);
     setChambreId(c.id);
     setEtudiantId(c.occupants.length === 1 ? c.occupants[0] : null);
     setZone(null);
+    setReprise(null);
   }
 
-  function enregistrer(p: Passeport, action: string) {
-    dispatch({ type: "enregistrerPasseport", passeport: { ...p, trace: [...p.trace, { date: aujourdhui(), action, auteur }] } });
+  async function reprendrePhotos() {
+    if (!passeport || !reprise) return;
+    setEnvoi(true);
+    const ok = await dispatch({ type: "reprendrePhotos", passeportId: passeport.id, motif: reprise.motif.trim() || undefined });
+    setEnvoi(false);
+    if (!ok) return;
+    // L'analyse close disparaît : le formulaire d'envoi des photos réapparaît pour cette attribution.
+    setPhotos((ph) => {
+      const reste = { ...ph };
+      delete reste[passeport.attributionUuid ?? ""];
+      return reste;
+    });
+    setReprise(null);
+    setZone(null);
   }
 
-  function analyser() {
-    if (!chambre || !etudiantId) return;
-    const caution = etat.paiements.find((p) => p.etudiantId === etudiantId && p.nature === "caution" && p.statut === "valide")?.montant ?? TARIFS.caution;
-    const p: Passeport = {
-      id: `PAS-2026-${String(etat.passeports.length + 8).padStart(4, "0")}`,
-      chambreId: chambre.id,
-      etudiantId,
-      dateAnalyse: aujourdhui(),
-      caution,
-      constats: analyserPhotos(chambre.id),
-      statut: "ANALYSE",
-      trace: [],
-    };
-    enregistrer(p, `QR de la chambre ${chambre.id} scanné, photos de sortie analysées (cv-diff-0.1)`);
-    setZone(p.constats[0]?.zone ?? null);
-  }
-
-  function corriger(c: Constat, statut: "NOUVELLE" | "REJETE") {
+  async function corriger(c: Constat, decision: "CONFIRMER" | "ECARTER", motif?: string) {
     if (!passeport) return;
-    enregistrer(
-      { ...passeport, constats: passeport.constats.map((x) => (x.id === c.id ? { ...x, statut, corrigeParConcierge: true } : x)) },
-      `Constat ${c.id} ${statut === "NOUVELLE" ? "confirmé" : "écarté"}`,
-    );
+    const ok = await dispatch({ type: "corrigerConstat", passeportId: passeport.id, constatId: c.id, decision, motif });
+    if (ok) {
+      setAEcarter(null);
+      setMotifEcart("");
+    }
   }
 
-  const zones = passeport ? [...new Set(passeport.constats.map((c) => c.zone))] : [];
+  const zonesAControler = (passeport?.pointsAVerifier ?? []).filter((p) => p.niveau === "ZONE");
+  const zones = passeport ? [...new Set([...(paires ?? []).map((p) => p.zone), ...passeport.constats.map((c) => c.zone), ...zonesAControler.map((p) => p.zone)])] : [];
   const zoneActive = zone && zones.includes(zone) ? zone : zones[0];
-  const aVerifier = passeport?.constats.filter((c) => c.statut === "A_VERIFIER").length ?? 0;
+  const aVerifier = (passeport?.constats.filter((c) => c.statut === "A_VERIFIER").length ?? 0) + zonesAControler.length;
+  const paireActive = paires?.find((p) => p.zone === zoneActive);
+  const constatsZone = passeport?.constats.filter((c) => c.zone === zoneActive) ?? [];
+  // Total du barème avant plafonnement : la retenue ne peut pas dépasser la caution versée.
+  const degats = passeport?.constats.reduce((s, c) => s + montantConstat(c), 0) ?? 0;
 
   return (
     <>
       <EnTetePage
         titre="Passeport de sortie"
-        description="Scannez le QR de la chambre, choisissez l'attribution, comparez les photos d'entrée et de sortie, puis confirmez ou écartez chaque constat."
+        description="Scannez le QR de la chambre, choisissez l'attribution, envoyez les photos d'entrée et de sortie, puis confirmez ou écartez chaque constat."
       />
 
       {envoye && (
@@ -155,7 +307,7 @@ export default function PasseportSortie() {
               </div>
               <label className="input w-full">
                 <Icon name="qr" className="size-4 opacity-50" />
-                <input placeholder="Code sous le QR (ex. B2-104)" value={qr} onChange={(e) => setQr(e.target.value)} aria-invalid={!!erreurQr} />
+                <input placeholder="Code sous le QR (ex. B10-103)" value={qr} onChange={(e) => setQr(e.target.value)} aria-invalid={!!erreurQr} />
               </label>
               {erreurQr && <p className="text-xs text-error">{erreurQr}</p>}
               <button className="btn btn-primary btn-sm w-full">Lire le QR</button>
@@ -171,6 +323,8 @@ export default function PasseportSortie() {
                       setChambreId(p.chambreId);
                       setEtudiantId(p.etudiantId);
                       setQr(p.chambreId);
+                      setEnvoye(null);
+                      setReprise(null);
                     }}
                   >
                     {p.chambreId} · {nom(p.etudiantId)}
@@ -195,10 +349,8 @@ export default function PasseportSortie() {
                   </li>
                 ))}
               </ul>
-              {etudiantId && !passeport && (
-                <button className="btn btn-primary btn-sm mt-4 w-full" onClick={analyser}>
-                  <Icon name="camera" className="size-4" /> Analyser les photos de sortie
-                </button>
+              {attribution && !passeport && (
+                <EnvoiPhotos key={attribution.uuid} attributionUuid={attribution.uuid} onAnalyse={(p) => setPhotos((ph) => ({ ...ph, [attribution.uuid]: p }))} />
               )}
             </Card>
           )}
@@ -210,13 +362,35 @@ export default function PasseportSortie() {
           </div>
         ) : (
           <div className="space-y-6">
+            {zonesAControler.length > 0 && (
+              <Bandeau ton="warning" titre="Contrôle sur place nécessaire">
+                <ul className="mt-1 space-y-2">
+                  {zonesAControler.map((z) => (
+                    <li key={`${z.zone}-${z.paire}`} className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {ZONES[z.zone] ?? z.zone} : {z.detail}
+                      </span>
+                      <button
+                        className="btn btn-xs btn-outline"
+                        onClick={() =>
+                          dispatch({ type: "verifierZone", passeportId: passeport.id, zone: z.zone, paire: z.paire ?? 0, motif: "Zone contrôlée sur place par le concierge" })
+                        }
+                      >
+                        Zone contrôlée sur place
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </Bandeau>
+            )}
+
             <Card
               title="3. Comparer les photos par zone"
               subtitle={`${passeport.id} · ${nom(passeport.etudiantId)}`}
               actions={
                 <div role="tablist" className="tabs tabs-box tabs-sm">
                   {zones.map((z) => {
-                    const doute = passeport.constats.some((c) => c.zone === z && c.statut === "A_VERIFIER");
+                    const doute = passeport.constats.some((c) => c.zone === z && c.statut === "A_VERIFIER") || zonesAControler.some((p) => p.zone === z);
                     return (
                       <button key={z} role="tab" aria-selected={z === zoneActive} className={`tab gap-1 ${z === zoneActive ? "tab-active" : ""}`} onClick={() => setZone(z)}>
                         {ZONES[z] ?? z}
@@ -227,26 +401,33 @@ export default function PasseportSortie() {
                 </div>
               }
             >
-              {zoneActive && (
+              {!zoneActive ? (
+                <p className="text-sm text-base-content/60">Aucune dégradation relevée sur les photos.</p>
+              ) : (
                 <>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <figure>
-                      <figcaption className="mb-1 text-xs font-semibold text-base-content/60">Entrée</figcaption>
-                      <PhotoZone zone={zoneActive} constats={passeport.constats.filter((c) => c.zone === zoneActive)} cote="entree" />
-                    </figure>
-                    <figure>
-                      <figcaption className="mb-1 text-xs font-semibold text-base-content/60">Sortie</figcaption>
-                      <PhotoZone zone={zoneActive} constats={passeport.constats.filter((c) => c.zone === zoneActive)} cote="sortie" />
-                    </figure>
+                    {(["entree", "sortie"] as const).map((cote) => (
+                      <figure key={cote}>
+                        <figcaption className="mb-1 text-xs font-semibold text-base-content/60">{cote === "entree" ? "Entrée" : "Sortie"}</figcaption>
+                        {paireActive ? (
+                          <PhotoReelle src={paireActive[cote]} zone={zoneActive} cote={cote} constats={constatsZone} />
+                        ) : (
+                          <PhotoZone zone={zoneActive} cote={cote} constats={constatsZone} />
+                        )}
+                      </figure>
+                    ))}
                   </div>
+                  {!paireActive && (
+                    <p className="mt-2 text-xs text-base-content/50">Illustration : le serveur ne conserve pas les photos après l&apos;analyse.</p>
+                  )}
                   <ul className="mt-4 divide-y divide-base-300 rounded-field border border-base-300">
-                    {passeport.constats
-                      .filter((c) => c.zone === zoneActive)
-                      .map((c) => {
-                        const [lib, ton] = LIBELLES_CONSTAT[c.statut];
-                        const decidable = c.statut === "NOUVELLE" || c.statut === "A_VERIFIER" || c.statut === "REJETE";
-                        return (
-                          <li key={c.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
+                    {constatsZone.length === 0 && <li className="px-3 py-2 text-sm text-base-content/60">Aucune dégradation relevée sur cette zone.</li>}
+                    {constatsZone.map((c) => {
+                      const [lib, ton] = LIBELLES_CONSTAT[c.statut];
+                      const decidable = c.statut === "NOUVELLE" || c.statut === "A_VERIFIER" || c.statut === "REJETE";
+                      return (
+                        <li key={c.id} className="px-3 py-2 text-sm">
+                          <div className="flex flex-wrap items-center gap-3">
                             <span className="size-2.5 rounded-sm" style={{ background: COULEURS_STATUT[c.statut] }} aria-hidden="true" />
                             <div className="min-w-0 flex-1">
                               <p className="font-medium">
@@ -256,25 +437,58 @@ export default function PasseportSortie() {
                               <p className="text-xs text-base-content/60">
                                 <span className="font-mono">{c.id}</span> · confiance {Math.round(c.confiance * 100)} % · barème{" "}
                                 {montantConstat(c) ? formatFCFA(montantConstat(c)) : "non facturé"}
+                                {c.motif && ` · ${c.motif}`}
                               </p>
                             </div>
-                            {decidable && (
+                            {decidable && aEcarter !== c.id && (
                               <div className="flex gap-2">
                                 {c.statut !== "REJETE" && (
-                                  <button className="btn btn-xs btn-outline border-base-300" onClick={() => corriger(c, "REJETE")}>
+                                  <button className="btn btn-xs btn-outline border-base-300" onClick={() => setAEcarter(c.id)}>
                                     Écarter
                                   </button>
                                 )}
                                 {c.statut !== "NOUVELLE" && (
-                                  <button className="btn btn-xs btn-primary" onClick={() => corriger(c, "NOUVELLE")}>
+                                  <button className="btn btn-xs btn-primary" onClick={() => corriger(c, "CONFIRMER")}>
                                     Confirmer
                                   </button>
                                 )}
                               </div>
                             )}
-                          </li>
-                        );
-                      })}
+                          </div>
+                          {aEcarter === c.id && (
+                            <form
+                              className="mt-2 flex flex-wrap items-center gap-2"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                if (motifEcart.trim()) corriger(c, "ECARTER", motifEcart.trim());
+                              }}
+                            >
+                              <input
+                                autoFocus
+                                className="input input-xs min-w-48 flex-1"
+                                placeholder="Motif (ex. reflet sur la peinture)"
+                                aria-label="Motif de l'écart"
+                                value={motifEcart}
+                                onChange={(e) => setMotifEcart(e.target.value)}
+                              />
+                              <button className="btn btn-xs btn-primary" disabled={!motifEcart.trim()}>
+                                Écarter le constat
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-xs btn-ghost"
+                                onClick={() => {
+                                  setAEcarter(null);
+                                  setMotifEcart("");
+                                }}
+                              >
+                                Annuler
+                              </button>
+                            </form>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </>
               )}
@@ -292,27 +506,66 @@ export default function PasseportSortie() {
                 </div>
                 <div>
                   <dt className="text-xs text-base-content/60">Restitution estimée</dt>
-                  <dd className="font-semibold text-success">{formatFCFA(passeport.caution - retenueProposee(passeport))}</dd>
+                  <dd className="font-semibold text-success">{formatFCFA(Math.max(passeport.caution - retenueProposee(passeport), 0))}</dd>
                 </div>
               </dl>
-              {aVerifier > 0 && (
+              {degats > passeport.caution && (
                 <p className="mt-3 text-sm text-warning">
-                  {aVerifier} constat(s) à vérifier : confirmez ou écartez-les avant l&apos;envoi.
+                  Dégâts relevés : {formatFCFA(degats)}.{" "}
+                  {passeport.caution === 0
+                    ? "Aucune caution n'a été versée pour cette attribution : rien ne peut être retenu."
+                    : "Le total dépasse la caution versée : la retenue est plafonnée."}{" "}
+                  La DSG en sera informée avec la proposition.
                 </p>
               )}
+              {aVerifier > 0 && <p className="mt-3 text-sm text-warning">{aVerifier} point(s) à vérifier : traitez-les avant l&apos;envoi.</p>}
               <button
                 className="btn btn-primary btn-sm mt-4"
-                disabled={aVerifier > 0}
-                onClick={() => {
-                  dispatch({ type: "envoyerPasseport", passeportId: passeport.id, auteur });
+                disabled={aVerifier > 0 || envoi}
+                onClick={async () => {
+                  setEnvoi(true);
+                  const ok = await dispatch({ type: "envoyerPasseport", passeportId: passeport.id, auteur });
+                  setEnvoi(false);
+                  if (!ok) return;
                   setEnvoye(`Passeport ${passeport.id} de la chambre ${passeport.chambreId}.`);
                   setChambreId(null);
                   setEtudiantId(null);
                   setQr("");
                 }}
               >
-                Envoyer à la DSG et récupérer les clés
+                {envoi ? <span className="loading loading-spinner loading-sm" /> : "Envoyer à la DSG et récupérer les clés"}
               </button>
+              {!reprise ? (
+                <button className="btn btn-outline btn-sm ml-2 mt-4 border-base-300" disabled={envoi} onClick={() => setReprise({ motif: "" })}>
+                  <Icon name="camera" className="size-4" /> Reprendre les photos
+                </button>
+              ) : (
+                <form
+                  className="mt-4 space-y-2 rounded-field border border-base-300 p-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    reprendrePhotos();
+                  }}
+                >
+                  <p className="text-sm">Cette analyse sera abandonnée (elle reste dans l&apos;historique) et vous pourrez envoyer de nouvelles photos.</p>
+                  <input
+                    autoFocus
+                    className="input input-sm w-full"
+                    placeholder="Motif (facultatif, ex. photo de sortie floue)"
+                    aria-label="Motif de la reprise des photos"
+                    value={reprise.motif}
+                    onChange={(e) => setReprise({ motif: e.target.value })}
+                  />
+                  <div className="flex gap-2">
+                    <button className="btn btn-primary btn-xs" disabled={envoi}>
+                      Confirmer la reprise
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => setReprise(null)}>
+                      Annuler
+                    </button>
+                  </div>
+                </form>
+              )}
             </Card>
           </div>
         )}

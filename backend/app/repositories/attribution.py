@@ -80,6 +80,7 @@ class AttributionRepository:
                 selectinload(Attribution.demande)
                 .selectinload(DemandeLogement.etudiant)
                 .selectinload(Etudiant.utilisateur),
+                selectinload(Attribution.etats_des_lieux),
             )
             .where(*conditions)
             .order_by(Attribution.date_attribution.desc())
