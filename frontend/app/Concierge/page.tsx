@@ -60,14 +60,14 @@ export default function ConciergePage() {
         <FormulaireEDL
           titre={`Entrée · ${cible.chambreId} · ${nom(cible.etudiantId)}`}
           onClose={() => setCible(null)}
-          onValider={(etatChambre, observations) => {
-            dispatch({
+          onValider={async (etatChambre, observations) => {
+            const ok = await dispatch({
               type: "remettreCles",
               demandeId: cible.demandeId,
               edl: { chambreId: cible.chambreId, etudiantId: cible.etudiantId, etat: etatChambre, observations },
               auteur: session?.nom ?? "Concierge",
             });
-            setCible(null);
+            if (ok) setCible(null);
           }}
         />
       )}
@@ -82,7 +82,7 @@ function FormulaireEDL({
 }: {
   titre: string;
   onClose: () => void;
-  onValider: (etat: EtatDesLieux["etat"], observations: string) => void;
+  onValider: (etat: EtatDesLieux["etat"], observations: string) => Promise<void>;
 }) {
   const [etat, setEtat] = useState<EtatDesLieux["etat"]>("bon");
   const [observations, setObservations] = useState("");

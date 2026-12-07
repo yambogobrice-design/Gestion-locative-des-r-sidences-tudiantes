@@ -21,15 +21,18 @@ def connexion(body: ConnexionRequest, db: Session = Depends(get_db)):
 def moi(
     user: Utilisateur = Depends(get_current_user), db: Session = Depends(get_db)
 ):
-    matricule = None
     etudiant = db.get(Etudiant, user.id)
-    if etudiant is not None:
-        matricule = etudiant.matricule
     return MoiResponse(
         id=user.id,
         nom=user.nom,
         prenom=user.prenom,
         role=user.role,
         campus_id=user.campus_id,
-        matricule=matricule,
+        matricule=etudiant.matricule if etudiant else None,
+        identifiant=user.identifiant,
+        email=user.email,
+        sexe=etudiant.sexe if etudiant else None,
+        autorisation_acces_valide=(
+            etudiant.autorisation_acces_valide if etudiant else None
+        ),
     )

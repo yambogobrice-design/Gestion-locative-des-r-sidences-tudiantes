@@ -1,8 +1,10 @@
 """Jeu de démonstration fictif ResiGest (aucune donnée réelle, ENF-02).
 
 Crée le schéma et insère le campus pilote, les bâtiments, des chambres,
-les comptes des profils et quelques parcours (demande, attribution,
-échéances, impayé, caution) pour tester les écrans.
+les comptes des profils et des parcours couvrant chaque écran : quitus
+semestriels (validé, en attente, absent), demandes à chaque étape
+d'instruction, attributions avec impayé, caution versée et clés remises
+(passeport de chambre US13), chambre en maintenance.
 
 Lancement (depuis backend/) :
     python -m scripts.seed_demo
@@ -17,7 +19,9 @@ from app.models.enums import (
     GenreBatiment,
     Role,
     StatutDemande,
+    StatutQuitusSemestriel,
     TypeChambre,
+    TypeEtatDesLieux,
     TypePaiement,
 )
 from app.services.echeances import montant_semestriel, periodes_pour
@@ -41,7 +45,7 @@ def _utilisateur(db, identifiant, nom, prenom, role, campus=None):
     return user
 
 
-def _etudiant(db, user, matricule, autorisation=True):
+def _etudiant(db, user, matricule, sexe, autorisation=True):
     from app.models import Etudiant
 
     db.add(
@@ -50,8 +54,53 @@ def _etudiant(db, user, matricule, autorisation=True):
             matricule=matricule,
             annee_academique="2026-2027",
             autorisation_acces_valide=autorisation,
+            sexe=sexe,
         )
     )
+
+
+def _quitus(db, user, reference, statut, jours=60):
+    """Quitus du premier semestre déclaré par l'étudiant (US06)."""
+    from app.models import QuitusSemestriel
+
+    maintenant = datetime.now(timezone.utc).replace(tzinfo=None)
+    db.add(
+        QuitusSemestriel(
+            etudiant_id=user.id,
+            semestre="2026-2027-S1",
+            montant_declare=600000,  # versement semestriel attendu (fictif)
+            reference_versement=reference,
+            statut=statut,
+            date_soumission=maintenant - timedelta(days=jours),
+            date_decision=(
+                None
+                if statut == StatutQuitusSemestriel.EN_ATTENTE
+                else maintenant - timedelta(days=jours - 2)
+            ),
+        )
+    )
+
+
+def _demande(db, reference, user, campus, type_chambre, statut, jours, motif=None):
+    from app.models import DemandeLogement
+
+    maintenant = datetime.now(timezone.utc).replace(tzinfo=None)
+    demande = DemandeLogement(
+        reference_suivi=reference,
+        etudiant_id=user.id,
+        campus_id=campus.id,
+        annee_universitaire="2026-2027",
+        type_chambre_souhaite=type_chambre,
+        avec_caution=True,
+        statut=statut,
+        motif=motif,
+        date_depot=maintenant - timedelta(days=jours),
+        date_decision=(
+            None if statut == StatutDemande.EN_ATTENTE else maintenant - timedelta(days=jours - 2)
+        ),
+    )
+    db.add(demande)
+    return demande
 
 
 def main() -> None:
@@ -69,6 +118,7 @@ def main() -> None:
             Chambre,
             DemandeLogement,
             EcheanceLoyer,
+            EtatDesLieux,
             Paiement,
         )
 
@@ -89,11 +139,13 @@ def main() -> None:
 
         chambres = []
         for batiment in batiments:
+            # Loyers mensuels fictifs : 75 000 FCFA (simple) et 48 000 FCFA (place en
+            # chambre double) par semestre, comme les écrans du frontend.
             for numero, type_chambre, loyer in [
-                ("101", TypeChambre.SIMPLE, 30000),
-                ("102", TypeChambre.SIMPLE, 30000),
-                ("103", TypeChambre.DOUBLE, 45000),
-                ("104", TypeChambre.DOUBLE, 45000),
+                ("101", TypeChambre.SIMPLE, 12500),
+                ("102", TypeChambre.SIMPLE, 12500),
+                ("103", TypeChambre.DOUBLE, 8000),
+                ("104", TypeChambre.DOUBLE, 8000),
             ]:
                 chambre = Chambre(
                     batiment_id=batiment.id,
@@ -115,10 +167,46 @@ def main() -> None:
         etudiant1 = _utilisateur(db, "etudiant1", "SOME", "Awa", Role.ETUDIANT)
         etudiant2 = _utilisateur(db, "etudiant2", "TRAORE", "Moussa", Role.ETUDIANT)
         etudiant3 = _utilisateur(db, "etudiant3", "NIKIEMA", "Fatou", Role.ETUDIANT)
+        etudiant4 = _utilisateur(db, "etudiant4", "ILBOUDO", "Rokia", Role.ETUDIANT)
+        etudiant5 = _utilisateur(db, "etudiant5", "DIALLO", "Ibrahim", Role.ETUDIANT)
+        etudiant6 = _utilisateur(db, "etudiant6", "KONATE", "Salif", Role.ETUDIANT)
+        etudiant7 = _utilisateur(db, "etudiant7", "COMPAORE", "Mariam", Role.ETUDIANT)
+        etudiant8 = _utilisateur(db, "etudiant8", "ZOUNGRANA", "Boris", Role.ETUDIANT)
         db.flush()
-        _etudiant(db, etudiant1, "2026-0001")
-        _etudiant(db, etudiant2, "2026-0002")
-        _etudiant(db, etudiant3, "2026-0003")
+        _etudiant(db, etudiant1, "2026-0001", "F")
+        _etudiant(db, etudiant2, "2026-0002", "M")
+        _etudiant(db, etudiant3, "2026-0003", "F")
+        _etudiant(db, etudiant4, "2026-0004", "F")
+        _etudiant(db, etudiant5, "2026-0005", "M", autorisation=False)
+        _etudiant(db, etudiant6, "2026-0006", "M")
+        _etudiant(db, etudiant7, "2026-0007", "F")
+        _etudiant(db, etudiant8, "2026-0008", "M")
+        db.flush()
+
+        # Quitus du semestre (US06, US12) : condition du dépôt de demande (US02).
+        # etudiant4 attend la décision du comptable, etudiant5 n'a rien déposé.
+        for user, reference in [
+            (etudiant1, "VIR-BOA-778120"),
+            (etudiant2, "VIR-CORIS-55102"),
+            (etudiant3, "VIR-ECO-33041"),
+            (etudiant6, "VIR-BOA-778121"),
+            (etudiant7, "VIR-SGBF-90412"),
+            (etudiant8, "VIR-UBA-11873"),
+        ]:
+            _quitus(db, user, reference, StatutQuitusSemestriel.VALIDE)
+        _quitus(db, etudiant4, "VIR-BOA-778199", StatutQuitusSemestriel.EN_ATTENTE, jours=3)
+
+        # Chambre retirée de l'attribution pour travaux.
+        chambres[11].en_maintenance = True  # B4-104
+
+        # Demandes aux différentes étapes de l'instruction (écrans DSG).
+        _demande(db, "DEM-2026-000004", etudiant6, campus, TypeChambre.DOUBLE,
+                 StatutDemande.EN_INSTRUCTION, 8)
+        _demande(db, "DEM-2026-000005", etudiant7, campus, TypeChambre.SIMPLE,
+                 StatutDemande.LISTE_ATTENTE, 12,
+                 motif="Plus de chambre simple libre dans les bâtiments filles.")
+        _demande(db, "DEM-2026-000006", etudiant8, campus, TypeChambre.SIMPLE,
+                 StatutDemande.VALIDEE, 10)
 
         # Parcours 1 : demande en attente (étudiant 1).
         db.add(
@@ -134,7 +222,8 @@ def main() -> None:
             )
         )
 
-        # Parcours 2 : étudiant 2 attribué avec un impayé de démonstration.
+        # Parcours 2 : étudiant 2 attribué, caution versée et clés remises, avec un
+        # impayé de loyer. Sa sortie permet de dérouler le passeport de chambre (US13).
         demande2 = DemandeLogement(
             reference_suivi="DEM-2026-000002",
             etudiant_id=etudiant2.id,
@@ -174,13 +263,25 @@ def main() -> None:
                 etudiant_id=etudiant2.id,
                 attribution_id=attribution2.id,
                 type=TypePaiement.CAUTION,
-                montant=60000,
+                montant=50000,
                 periode_concernee=periode_s1,
                 date_versement=date.today() - timedelta(days=90),
             )
         )
 
-        # Parcours 3 : étudiant 3 attribué et à jour de loyer.
+        attribution2.cles_remises = True
+        attribution2.date_entree_effective = date.today() - timedelta(days=88)
+        db.add(
+            EtatDesLieux(
+                attribution_id=attribution2.id,
+                type=TypeEtatDesLieux.ENTREE,
+                date_constat=datetime.now(timezone.utc).replace(tzinfo=None)
+                - timedelta(days=88),
+                observations="Chambre propre, peinture en bon état.",
+            )
+        )
+
+        # Parcours 3 : étudiante 3 attribuée (bâtiment filles) et à jour de loyer.
         demande3 = DemandeLogement(
             reference_suivi="DEM-2026-000003",
             etudiant_id=etudiant3.id,
@@ -194,7 +295,7 @@ def main() -> None:
         )
         db.add(demande3)
         db.flush()
-        chambre3 = chambres[2]  # B2-103 double
+        chambre3 = chambres[18]  # B10-103 double
         chambre3.places_disponibles -= 1
         attribution3 = Attribution(
             demande_id=demande3.id,
@@ -245,6 +346,9 @@ def main() -> None:
             ("etudiant1", "ETUDIANT"),
             ("etudiant2", "ETUDIANT"),
             ("etudiant3", "ETUDIANT"),
+            ("etudiant4", "ETUDIANT, quitus en attente"),
+            ("etudiant5", "ETUDIANT, sans quitus"),
+            ("etudiant6 à etudiant8", "ETUDIANT"),
         ]:
             print(f"  - {identifiant} / {MOT_DE_PASSE} ({role})")
     finally:

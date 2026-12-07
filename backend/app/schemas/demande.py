@@ -27,6 +27,8 @@ class DemandeCreate(BaseModel):
     type_chambre_souhaite: TypeChambre
     renouvellement: bool = False
     avec_caution: bool
+    # Semestre dont le quitus validé conditionne le dépôt (US02/US06) ; S1 de l'année par défaut.
+    semestre: str | None = Field(default=None, pattern=r"^\d{4}-\d{4}-S[12]$")
 
     _valider_annee = field_validator("annee_universitaire")(valider_annee)
 
@@ -42,6 +44,12 @@ class DemandeOut(ORMModel):
     avec_caution: bool
     statut: StatutDemande
     date_depot: datetime
+    motif: str | None = None
+    date_decision: datetime | None = None
+    attribution_id: uuid.UUID | None = None
+    chambre_id: uuid.UUID | None = None
+    chambre_libelle: str | None = None
+    cles_remises: bool = False
 
 
 class DemandeGestionnaireOut(DemandeOut):
@@ -51,5 +59,5 @@ class DemandeGestionnaireOut(DemandeOut):
 
 
 class DemandeStatutUpdate(BaseModel):
-    statut: Literal["VALIDEE", "REJETEE"]
+    statut: Literal["EN_INSTRUCTION", "LISTE_ATTENTE", "VALIDEE", "REJETEE"]
     motif: str | None = Field(default=None, max_length=500)

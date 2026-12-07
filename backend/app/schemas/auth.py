@@ -27,3 +27,7 @@ class MoiResponse(ORMModel):
     role: Role
     campus_id: uuid.UUID | None = None
     matricule: str | None = None
+    identifiant: str | None = None
+    email: str | None = None
+    sexe: str | None = None
+    autorisation_acces_valide: bool | None = None

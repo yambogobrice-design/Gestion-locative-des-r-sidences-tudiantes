@@ -22,7 +22,7 @@ export default function EtudiantsLayout({ children }: LayoutProps<"/Etudiants">)
   const pathname = usePathname();
   const router = useRouter();
 
-  if (!session || !etu) return <Chargement />;
+  if (!session || !etu) return <Chargement>{children}</Chargement>;
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-base-200">
@@ -48,7 +48,9 @@ export default function EtudiantsLayout({ children }: LayoutProps<"/Etudiants">)
           </button>
         </header>
 
-        <main className="w-full flex-1 px-4 py-5 lg:px-8">{children}</main>
+        <main key={session.identifiant} className="w-full flex-1 px-4 py-5 lg:px-8">
+          {children}
+        </main>
 
         <nav className="sticky bottom-0 z-20 grid grid-cols-4 border-t border-base-300 bg-base-100 px-2 py-2 print:hidden" aria-label="Navigation étudiant">
           {ONGLETS.map((o) => {

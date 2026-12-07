@@ -25,3 +25,10 @@ class ChambreOut(ORMModel):
     places_disponibles: int
     loyer_mensuel: Money
     statut: StatutChambre
+    en_maintenance: bool = False
+    occupants: list[uuid.UUID] = []
+    batiment_code: str
+
+
+class ChambreMaintenanceUpdate(BaseModel):
+    en_maintenance: bool

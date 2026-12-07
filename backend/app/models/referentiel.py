@@ -95,6 +95,21 @@ class Chambre(Base):
         nullable=False,
         default=StatutChambre.LIBRE,
     )
+    # Chambre retirée de l'attribution le temps des travaux (écran Chambres DSG).
+    en_maintenance: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     batiment: Mapped[Batiment] = relationship(back_populates="chambres")
     attributions: Mapped[list["Attribution"]] = relationship(back_populates="chambre")
+
+    @property
+    def batiment_code(self) -> str:
+        return self.batiment.code
+
+    @property
+    def occupants(self) -> list[uuid.UUID]:
+        """Étudiants logés : attribution active dont la sortie n'est pas constatée."""
+        return [
+            a.demande.etudiant_id
+            for a in self.attributions
+            if a.active and not a.sortie_constatee
+        ]

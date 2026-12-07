@@ -23,7 +23,13 @@ def attribuer_chambre(
     db: Session = Depends(get_db),
 ):
     attribution, demande, chambre = AttributionService(db).attribuer(
-        user, body.demande_id, body.chambre_id
+        user,
+        body.demande_id,
+        body.chambre_id,
+        derogation_mixite=body.derogation_mixite,
+        derogation_type=body.derogation_type,
+        date_sortie_prevue=body.date_sortie_prevue,
+        autorise_par=body.autorise_par,
     )
     return AttributionCreeeOut(
         id=attribution.id,
@@ -66,6 +72,9 @@ def lister_attributions(
                 etudiant_nom=a.demande.etudiant.utilisateur.nom,
                 etudiant_prenom=a.demande.etudiant.utilisateur.prenom,
                 matricule=a.demande.etudiant.matricule,
+                reference_suivi=a.demande.reference_suivi,
+                date_sortie_prevue=a.date_sortie_prevue,
+                sortie_constatee=a.sortie_constatee,
             )
             for a in items
         ],

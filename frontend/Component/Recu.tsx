@@ -2,7 +2,7 @@
 
 import Icon from "./Icon";
 import Logo2iE from "./Logo2iE";
-import { Chambre, Etudiant, formatDate, formatFCFA, nomComplet, Paiement } from "@/lib/data";
+import { Chambre, Etudiant, formatDate, formatFCFA, montantVerse, nomComplet, Paiement, resteAPayer } from "@/lib/data";
 
 /** Reçu de paiement imprimable (« Reçu PDF » : impression ou enregistrement en PDF par le navigateur). */
 export default function Recu({ p, etu, chambre, onFermer }: { p: Paiement; etu?: Etudiant; chambre?: Chambre; onFermer: () => void }) {
@@ -13,7 +13,7 @@ export default function Recu({ p, etu, chambre, onFermer }: { p: Paiement; etu?:
           <Logo2iE taille="sm" />
           <div className="text-right">
             <p className="font-mono font-bold">{p.recu}</p>
-            <p className="text-xs text-base-content/60">{p.datePaiement && formatDate(p.datePaiement)}</p>
+            <p className="text-xs text-base-content/60">{p.dateDernierVersement && formatDate(p.dateDernierVersement)}</p>
           </div>
         </div>
         <p className="mt-4 text-xs text-base-content/60">Direction des Services Généraux · Résidences étudiantes</p>
@@ -30,9 +30,15 @@ export default function Recu({ p, etu, chambre, onFermer }: { p: Paiement; etu?:
             </div>
           ))}
           <div className="flex justify-between gap-3 pt-1">
-            <dt className="font-semibold">Montant reçu</dt>
-            <dd className="text-lg font-bold">{formatFCFA(p.montant)}</dd>
+            <dt className="font-semibold">{resteAPayer(p) > 0 ? "Total versé sur l'échéance" : "Montant reçu"}</dt>
+            <dd className="text-lg font-bold">{formatFCFA(montantVerse(p))}</dd>
           </div>
+          {resteAPayer(p) > 0 && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-base-content/60">Reste dû</dt>
+              <dd className="font-medium">{formatFCFA(resteAPayer(p))}</dd>
+            </div>
+          )}
         </dl>
       </article>
       <div className="mt-3 flex gap-2 print:hidden">

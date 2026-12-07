@@ -56,6 +56,9 @@ class Etudiant(Base):
     """Fiche étudiante, clé partagée avec le compte (spécialisation)."""
 
     __tablename__ = "etudiant"
+    __table_args__ = (
+        CheckConstraint("sexe IS NULL OR sexe IN ('M', 'F')", name="ck_etudiant_sexe"),
+    )
 
     utilisateur_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("utilisateur.id"), primary_key=True
@@ -65,6 +68,8 @@ class Etudiant(Base):
     autorisation_acces_valide: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
+    # M ou F : contrôle du bâtiment à l'attribution (garçons B2 à B5, filles B10 et B11).
+    sexe: Mapped[str | None] = mapped_column(String(1), nullable=True)
 
     utilisateur: Mapped[Utilisateur] = relationship(back_populates="etudiant")
     demandes: Mapped[list["DemandeLogement"]] = relationship(back_populates="etudiant")

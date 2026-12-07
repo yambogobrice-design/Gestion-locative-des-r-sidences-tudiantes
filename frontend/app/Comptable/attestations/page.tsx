@@ -5,7 +5,7 @@ import { EnTetePage } from "@/Component/AppShell";
 import Card, { Bandeau, Champ } from "@/Component/Card";
 import Icon from "@/Component/Icon";
 import Logo2iE from "@/Component/Logo2iE";
-import { Attestation, formatDate, formatFCFA, nomComplet } from "@/lib/data";
+import { Attestation, aujourdhui, formatDate, formatFCFA, nomComplet } from "@/lib/data";
 import { useResiGest } from "@/lib/store";
 
 const ANNEES_ATTESTATION = ["2025-2026", "2026-2027"];
@@ -15,14 +15,17 @@ export default function Attestations() {
   const { etat, dispatch, session } = useResiGest();
   const [recherche, setRecherche] = useState("");
   const [etudiantId, setEtudiantId] = useState<string | null>(null);
-  const [annee, setAnnee] = useState(ANNEES_ATTESTATION[0]);
+  const [annee, setAnnee] = useState(ANNEES_ATTESTATION[ANNEES_ATTESTATION.length - 1]);
   const [apercu, setApercu] = useState<Attestation | null>(null);
 
   const q = recherche.trim().toLowerCase();
   const resultats = q.length < 2 ? [] : etat.etudiants.filter((e) => [e.matricule, e.nom, e.prenom].some((v) => v.toLowerCase().includes(q))).slice(0, 6);
   const etu = etat.etudiants.find((e) => e.id === etudiantId);
-  const impayes = etu ? etat.paiements.filter((p) => p.etudiantId === etu.id && p.statut === "en_attente") : [];
-  const du = impayes.reduce((s, p) => s + p.montant, 0);
+  // Même règle que l'API : seuls les loyers échus et non réglés bloquent l'attestation.
+  const impayes = etu
+    ? etat.paiements.filter((p) => p.etudiantId === etu.id && p.statut === "en_attente" && p.nature === "loyer" && (!p.echeance || p.echeance < aujourdhui()))
+    : [];
+  const du = impayes.reduce((s, p) => s + (p.reste ?? p.montant), 0);
   const existante = etu && etat.attestations.find((a) => a.etudiantId === etu.id && a.annee === annee);
 
   return (
@@ -56,7 +59,7 @@ export default function Attestations() {
             </ul>
           )}
           {q.length >= 2 && resultats.length === 0 && <p className="mt-3 text-sm text-base-content/60">Aucun étudiant trouvé.</p>}
-          <p className="mt-3 text-xs text-base-content/50">Démo : 2iE-22-0187 (à jour) · 2iE-22-0243 (loyer impayé).</p>
+          <p className="mt-3 text-xs text-base-content/50">Démo : 2026-0003 (à jour) · 2026-0002 (loyer impayé).</p>
         </Card>
 
         {etu && (
@@ -90,9 +93,9 @@ export default function Attestations() {
               ) : (
                 <button
                   className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    dispatch({ type: "delivrerAttestation", etudiantId: etu.id, annee, auteur: session?.nom ?? "Comptable" });
-                    setApercu({ id: "…", etudiantId: etu.id, annee, date: new Date().toISOString().slice(0, 10), auteur: session?.nom ?? "Comptable" });
+                  onClick={async () => {
+                    if (await dispatch({ type: "delivrerAttestation", etudiantId: etu.id, annee, auteur: session?.nom ?? "Comptable" }))
+                      setApercu({ id: "…", etudiantId: etu.id, annee, date: aujourdhui(), auteur: session?.nom ?? "Comptable" });
                   }}
                 >
                   <Icon name="award" className="size-4" /> Délivrer l&apos;attestation

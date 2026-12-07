@@ -83,6 +83,9 @@ class EtatService:
         self.db.add(etat)
         self.db.flush()
         details = {"attribution_id": str(attribution_id), "type": data.type.value}
+        if data.type == TypeEtatDesLieux.ENTREE:
+            attribution.cles_remises = True
+            attribution.date_entree_effective = data.date_constat.date()
         if data.type == TypeEtatDesLieux.SORTIE:
             self._liberer_place(attribution.chambre)
             details["place_liberee"] = True

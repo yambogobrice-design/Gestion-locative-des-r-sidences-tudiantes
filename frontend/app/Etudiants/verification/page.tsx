@@ -16,12 +16,13 @@ export default function QuitusSemestriel() {
   const [reference, setReference] = useState("");
   const [montant, setMontant] = useState(String(MONTANT_QUITUS));
   const [erreurs, setErreurs] = useState<{ reference?: string; montant?: string }>({});
+  const [envoi, setEnvoi] = useState(false);
   if (!etu) return null;
 
   const info = etu.quitusInfo;
   const modifiable = etu.quitus === "non_soumis" || etu.quitus === "rejete";
 
-  function envoyer(e: React.FormEvent) {
+  async function envoyer(e: React.FormEvent) {
     e.preventDefault();
     if (!etu) return;
     const montantNb = Number(montant.replace(/\s/g, ""));
@@ -30,7 +31,10 @@ export default function QuitusSemestriel() {
     if (!Number.isFinite(montantNb) || montantNb <= 0) err.montant = "Saisissez le montant versé.";
     setErreurs(err);
     if (Object.keys(err).length) return;
-    dispatch({ type: "soumettreQuitus", etudiantId: etu.id, info: { semestre, reference: reference.trim().toUpperCase(), montantDeclare: montantNb } });
+    setEnvoi(true);
+    const ok = await dispatch({ type: "soumettreQuitus", etudiantId: etu.id, info: { semestre, reference: reference.trim().toUpperCase(), montantDeclare: montantNb } });
+    setEnvoi(false);
+    if (ok) setReference("");
   }
 
   return (
@@ -52,7 +56,7 @@ export default function QuitusSemestriel() {
       )}
       {etu.quitus === "rejete" && (
         <Bandeau ton="error" titre="Quitus refusé">
-          Motif : {info?.motif ?? "non précisé"}. Corrigez puis renvoyez votre quitus.
+          Motif : {(info?.motif ?? "non précisé").replace(/[.\s]+$/, "")}. Corrigez puis renvoyez votre quitus.
         </Bandeau>
       )}
 
@@ -105,7 +109,9 @@ export default function QuitusSemestriel() {
             />
             {erreurs.montant && <span className="mt-1 block text-xs text-error">{erreurs.montant}</span>}
           </label>
-          <button className="btn btn-primary w-full">{etu.quitus === "rejete" ? "Renvoyer le quitus" : "Envoyer le quitus"}</button>
+          <button className="btn btn-primary w-full" disabled={envoi}>
+            {envoi ? <span className="loading loading-spinner loading-sm" /> : etu.quitus === "rejete" ? "Renvoyer le quitus" : "Envoyer le quitus"}
+          </button>
         </form>
       )}
     </>

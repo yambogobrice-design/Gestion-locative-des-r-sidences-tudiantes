@@ -2,26 +2,16 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Icon from "@/Component/Icon";
 import Logo2iE, { Pastille2iE } from "@/Component/Logo2iE";
-import { ACCUEIL_ROLE, COMPTES_DEMO, nomComplet } from "@/lib/data";
-import { Session, useResiGest } from "@/lib/store";
-
-// TEMPORAIRE (pas de backend) : le mot de passe n'est pas vérifié.
-// Le profil est déduit de l'identifiant, comme le fera la réponse de l'API d'authentification.
-function profilDepuisIdentifiant(identifiant: string, etudiants: ReturnType<typeof useResiGest>["etat"]["etudiants"]): Session | null {
-  const id = identifiant.trim().toLowerCase();
-  if (!id) return null;
-  const compte = COMPTES_DEMO.find((c) => c.identifiant.toLowerCase() === id || c.email === id);
-  if (compte) return { role: compte.role, nom: compte.nom, email: compte.email, etudiantId: compte.etudiantId };
-  const etu = etudiants.find((e) => !e.ancien && !e.id.startsWith("R") && (e.matricule.toLowerCase() === id || e.email === id));
-  return etu ? { role: "etudiant", nom: nomComplet(etu), email: etu.email, etudiantId: etu.id } : null;
-}
+import { ErreurApi } from "@/lib/api";
+import { ACCUEIL_ROLE, COMPTES_DEMO, MOT_DE_PASSE_DEMO } from "@/lib/data";
+import { useResiGest } from "@/lib/store";
 
 export default function ConnexionPage() {
   const router = useRouter();
-  const { etat, connecter } = useResiGest();
+  const { connecter, session, pret } = useResiGest();
   const [identifiant, setIdentifiant] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [voirMdp, setVoirMdp] = useState(false);
@@ -30,14 +20,27 @@ export default function ConnexionPage() {
   const [aideMdp, setAideMdp] = useState(false);
   const [envoi, setEnvoi] = useState(false);
 
-  function soumettre(e: React.FormEvent) {
+  // Déjà connecté : ouverture directe de son espace
+  useEffect(() => {
+    if (pret && session) router.replace(ACCUEIL_ROLE[session.role]);
+  }, [pret, session, router]);
+
+  async function soumettre(e: React.FormEvent) {
     e.preventDefault();
     if (!identifiant.trim() || !motDePasse) return setErreur("Saisissez votre identifiant et votre mot de passe.");
-    const session = profilDepuisIdentifiant(identifiant, etat.etudiants);
-    if (!session) return setErreur("Identifiant ou mot de passe incorrect.");
     setEnvoi(true);
-    connecter(session);
-    router.push(ACCUEIL_ROLE[session.role]);
+    setErreur("");
+    try {
+      const s = await connecter(identifiant.trim(), motDePasse);
+      // L'état de la page est conservé entre deux visites (cacheComponents) : on vide le
+      // mot de passe pour qu'il ne reste pas saisi après la déconnexion.
+      setMotDePasse("");
+      router.push(ACCUEIL_ROLE[s.role]);
+    } catch (err) {
+      setErreur(err instanceof ErreurApi && err.statut !== 401 ? err.message : "Identifiant ou mot de passe incorrect.");
+    } finally {
+      setEnvoi(false);
+    }
   }
 
   return (
@@ -167,11 +170,21 @@ export default function ConnexionPage() {
 
           <details className="mt-4 rounded-field bg-base-200 px-3 py-2 text-xs text-base-content/70">
             <summary className="cursor-pointer font-medium">Comptes de démonstration</summary>
-            <p className="mt-2">Mot de passe libre. Identifiants :</p>
+            <p className="mt-2">
+              Jeu de données fictif, mot de passe commun <span className="font-mono">{MOT_DE_PASSE_DEMO}</span>. Identifiants :
+            </p>
             <ul className="mt-1 space-y-0.5">
               {COMPTES_DEMO.map((c) => (
                 <li key={c.identifiant}>
-                  <button type="button" className="font-mono text-primary hover:underline" onClick={() => setIdentifiant(c.identifiant)}>
+                  <button
+                    type="button"
+                    className="font-mono text-primary hover:underline"
+                    onClick={() => {
+                      setIdentifiant(c.identifiant);
+                      setMotDePasse(MOT_DE_PASSE_DEMO);
+                      setErreur("");
+                    }}
+                  >
                     {c.identifiant}
                   </button>{" "}
                   · {c.libelle}

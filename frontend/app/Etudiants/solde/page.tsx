@@ -4,7 +4,7 @@ import { useState } from "react";
 import Icon from "@/Component/Icon";
 import Recu from "@/Component/Recu";
 import TitreEcran from "@/Component/TitreEcran";
-import { ANNEE_COURANTE, formatDate, formatFCFA, Paiement } from "@/lib/data";
+import { ANNEE_COURANTE, formatDate, formatFCFA, montantVerse, Paiement, resteAPayer } from "@/lib/data";
 import { useEtudiant, useResiGest } from "@/lib/store";
 
 function libellePaiement(p: Paiement) {
@@ -20,8 +20,8 @@ export default function MonSolde() {
 
   const paiements = etat.paiements.filter((p) => p.etudiantId === etu.id);
   const loyers = paiements.filter((p) => p.nature === "loyer");
-  const paye = loyers.filter((p) => p.statut === "valide").reduce((s, p) => s + p.montant, 0);
-  const restant = loyers.filter((p) => p.statut === "en_attente").reduce((s, p) => s + p.montant, 0);
+  const paye = loyers.reduce((s, p) => s + montantVerse(p), 0);
+  const restant = loyers.reduce((s, p) => s + resteAPayer(p), 0);
   const caution = paiements.find((p) => p.nature === "caution");
   const recuPaiement = paiements.find((p) => p.id === recuOuvert && p.recu);
   const historique = [...paiements].sort((a, b) => (b.datePaiement ?? b.echeance ?? "").localeCompare(a.datePaiement ?? a.echeance ?? ""));
@@ -98,6 +98,7 @@ export default function MonSolde() {
               </div>
               <div className="text-right">
                 <p className="text-sm font-bold tabular-nums">{formatFCFA(p.montant)}</p>
+                {p.recu && resteAPayer(p) > 0 && <p className="text-xs text-warning">reste {formatFCFA(resteAPayer(p))}</p>}
                 {p.recu ? (
                   <button
                     onClick={() => {

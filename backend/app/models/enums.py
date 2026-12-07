@@ -25,7 +25,11 @@ class StatutChambre(str, enum.Enum):
 
 
 class StatutDemande(str, enum.Enum):
+    """EN_INSTRUCTION et LISTE_ATTENTE : étapes d'instruction affichées par les écrans DSG."""
+
     EN_ATTENTE = "EN_ATTENTE"
+    EN_INSTRUCTION = "EN_INSTRUCTION"
+    LISTE_ATTENTE = "LISTE_ATTENTE"
     VALIDEE = "VALIDEE"
     ATTRIBUEE = "ATTRIBUEE"
     REJETEE = "REJETEE"
@@ -59,3 +63,20 @@ class NiveauRisque(str, enum.Enum):
 class GenreBatiment(str, enum.Enum):
     FEMININ = "FEMININ"
     MASCULIN = "MASCULIN"
+
+
+class StatutQuitusSemestriel(str, enum.Enum):
+    """Quitus de début de semestre déposé par l'étudiant (US06), décidé par le comptable (US12)."""
+
+    EN_ATTENTE = "EN_ATTENTE"
+    VALIDE = "VALIDE"
+    REFUSE = "REFUSE"
+
+
+class StatutAnalyseVisuelle(str, enum.Enum):
+    """Passeport de chambre (US13) : proposition de retenue jamais appliquée sans validation DSG."""
+
+    A_VERIFIER = "A_VERIFIER"
+    PROPOSEE = "PROPOSEE"
+    VALIDEE = "VALIDEE"
+    REJETEE = "REJETEE"

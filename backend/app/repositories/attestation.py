@@ -26,6 +26,15 @@ class AttestationRepository:
             )
         ).first()
 
+    def lister(self, etudiant_id: uuid.UUID | None = None) -> list[AttestationAJour]:
+        requete = select(AttestationAJour).order_by(
+            AttestationAJour.date_delivrance.desc(),
+            AttestationAJour.numero_attestation.desc(),
+        )
+        if etudiant_id is not None:
+            requete = requete.where(AttestationAJour.etudiant_id == etudiant_id)
+        return list(self.db.scalars(requete).all())
+
     def count_total(self) -> int:
         return (
             self.db.scalar(select(func.count()).select_from(AttestationAJour)) or 0
