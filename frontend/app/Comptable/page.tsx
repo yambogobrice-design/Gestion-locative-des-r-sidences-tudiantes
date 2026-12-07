@@ -2,117 +2,129 @@
 
 import { useState } from "react";
 import { EnTetePage } from "@/Component/AppShell";
+import { QuitusBadge } from "@/Component/Badge";
 import Card, { StatCard } from "@/Component/Card";
-import { formatDate, formatFCFA } from "@/lib/data";
+import Modal from "@/Component/Modal";
+import { Etudiant, formatDate, formatFCFA, MONTANT_QUITUS, nomComplet } from "@/lib/data";
 import { useResiGest } from "@/lib/store";
 
-export default function ComptablePage() {
-  const { etat, dispatch } = useResiGest();
-  const [filtre, setFiltre] = useState<"en_attente" | "valide">("en_attente");
-  const etu = (id: string) => etat.etudiants.find((e) => e.id === id);
+/** Reste dû sur le versement semestriel : montant attendu moins le montant retrouvé sur le relevé. */
+function resteDu(e: Etudiant) {
+  return Math.max(0, MONTANT_QUITUS - (e.quitusInfo?.montantRapproche ?? 0));
+}
 
-  const quitus = etat.etudiants.filter((e) => e.quitus === "soumis");
-  const paiements = etat.paiements.filter((p) => p.statut === filtre);
+/** Validation des quitus de début de semestre (US06, parcours corrigé). */
+export default function ValidationQuitus() {
+  const { etat, dispatch } = useResiGest();
+  const [onglet, setOnglet] = useState<"attente" | "traites">("attente");
+  const [refus, setRefus] = useState<Etudiant | null>(null);
+  const [motif, setMotif] = useState("");
+  const [erreur, setErreur] = useState("");
+
+  const enAttente = etat.etudiants.filter((e) => e.quitus === "soumis");
+  const traites = etat.etudiants.filter((e) => (e.quitus === "valide" || e.quitus === "rejete") && e.quitusInfo);
+  const liste = onglet === "attente" ? enAttente : traites;
+  const ecarts = enAttente.filter((e) => resteDu(e) > 0 || e.quitusInfo?.montantRapproche !== e.quitusInfo?.montantDeclare).length;
   const encaisse = etat.paiements.filter((p) => p.statut === "valide").reduce((s, p) => s + p.montant, 0);
   const du = etat.paiements.filter((p) => p.statut === "en_attente").reduce((s, p) => s + p.montant, 0);
 
+  const fermerRefus = () => {
+    setRefus(null);
+    setMotif("");
+    setErreur("");
+  };
+
   return (
     <>
-      <EnTetePage titre="Quitus & paiements" description="Validez les quitus de début de semestre et enregistrez les loyers et cautions versés à la banque." />
+      <EnTetePage
+        titre="Validation des quitus"
+        description={`Rapprochez le versement déclaré du relevé bancaire. Versement semestriel attendu : ${formatFCFA(MONTANT_QUITUS)} (montant fictif).`}
+      />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Quitus à valider" value={quitus.length} icon="file" tone="warning" />
-        <StatCard label="Encaissé ce semestre" value={formatFCFA(encaisse)} icon="wallet" tone="secondary" />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Quitus à valider" value={enAttente.length} icon="file" tone="warning" hint="Envoyés par les étudiants" />
+        <StatCard label="Écarts de rapprochement" value={ecarts} icon="alert" tone="error" hint="Montant rapproché différent" />
+        <StatCard label="Loyers encaissés" value={formatFCFA(encaisse)} icon="wallet" tone="success" />
         <StatCard label="Reste à percevoir" value={formatFCFA(du)} icon="clock" tone="info" />
       </div>
 
-      <Card title="Quitus à valider" className="mt-6">
-        {quitus.length === 0 ? (
-          <p className="text-sm text-base-content/60">Aucun quitus en attente.</p>
-        ) : (
-          <ul className="divide-y divide-base-300">
-            {quitus.map((e) => (
-              <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div>
-                  <p className="font-medium">
-                    {e.prenom} {e.nom} <span className="text-sm font-normal text-base-content/60">· {e.matricule}</span>
-                  </p>
-                  <p className="text-xs text-base-content/60">
-                    Bordereau : <span className="font-mono">{e.quitusReference}</span>
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button className="btn btn-sm btn-outline btn-error" onClick={() => dispatch({ type: "deciderQuitus", etudiantId: e.id, valide: false })}>
-                    Rejeter
-                  </button>
-                  <button className="btn btn-sm btn-primary" onClick={() => dispatch({ type: "deciderQuitus", etudiantId: e.id, valide: true })}>
-                    Valider le quitus
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
       <Card
-        title="Loyers et cautions"
+        flush
         className="mt-6"
+        title="Quitus"
         actions={
           <div role="tablist" className="tabs tabs-box tabs-sm">
-            <button role="tab" className={`tab ${filtre === "en_attente" ? "tab-active" : ""}`} onClick={() => setFiltre("en_attente")}>
-              À enregistrer
+            <button role="tab" aria-selected={onglet === "attente"} className={`tab ${onglet === "attente" ? "tab-active" : ""}`} onClick={() => setOnglet("attente")}>
+              En attente ({enAttente.length})
             </button>
-            <button role="tab" className={`tab ${filtre === "valide" ? "tab-active" : ""}`} onClick={() => setFiltre("valide")}>
-              Payés
+            <button role="tab" aria-selected={onglet === "traites"} className={`tab ${onglet === "traites" ? "tab-active" : ""}`} onClick={() => setOnglet("traites")}>
+              Traités
             </button>
           </div>
         }
       >
         <div className="overflow-x-auto">
           <table className="table table-sm">
-            <thead>
+            <thead className="bg-base-200/60">
               <tr>
                 <th>Étudiant</th>
-                <th>Nature</th>
-                <th>Montant</th>
-                <th>{filtre === "valide" ? "Reçu" : ""}</th>
-                <th />
+                <th>Semestre</th>
+                <th>Référence</th>
+                <th className="text-right">Déclaré</th>
+                <th className="text-right">Versement rapproché</th>
+                <th className="text-right">Reste dû</th>
+                <th>{onglet === "attente" ? "" : "Décision"}</th>
               </tr>
             </thead>
             <tbody>
-              {paiements.length === 0 && (
+              {liste.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-base-content/60">
-                    Rien à afficher.
+                  <td colSpan={7} className="py-8 text-center text-base-content/60">
+                    {onglet === "attente" ? "Aucun quitus en attente." : "Aucun quitus traité."}
                   </td>
                 </tr>
               )}
-              {paiements.map((p) => {
-                const e = etu(p.etudiantId);
+              {liste.map((e) => {
+                const q = e.quitusInfo!;
+                const reste = resteDu(e);
+                const ecart = q.montantRapproche !== q.montantDeclare;
                 return (
-                  <tr key={p.id}>
+                  <tr key={e.id}>
                     <td>
-                      {e?.prenom} {e?.nom}
-                      <p className="text-xs text-base-content/60">{e?.matricule}</p>
+                      <p className="font-medium">{nomComplet(e)}</p>
+                      <p className="font-mono text-xs text-base-content/60">{e.matricule}</p>
                     </td>
-                    <td className="capitalize">
-                      {p.nature} <span className="text-xs text-base-content/60">· {p.semestre}</span>
+                    <td>{q.semestre}</td>
+                    <td>
+                      <p className="font-mono text-xs">{q.reference}</p>
+                      <p className="text-xs text-base-content/60">envoyé le {formatDate(q.dateEnvoi)}</p>
                     </td>
-                    <td className="tabular-nums">{formatFCFA(p.montant)}</td>
-                    <td className="font-mono text-xs">
-                      {p.recu && (
-                        <>
-                          {p.recu}
-                          <span className="block font-sans text-base-content/60">{p.datePaiement && formatDate(p.datePaiement)}</span>
-                        </>
-                      )}
+                    <td className="text-right tabular-nums">{formatFCFA(q.montantDeclare)}</td>
+                    <td className="text-right tabular-nums">
+                      {q.montantRapproche !== undefined ? formatFCFA(q.montantRapproche) : "Non retrouvé"}
+                      {ecart && <span className="badge badge-xs badge-soft badge-error ml-2">Écart</span>}
                     </td>
+                    <td className={`text-right font-semibold tabular-nums ${reste ? "text-error" : "text-success"}`}>{formatFCFA(reste)}</td>
                     <td className="text-right">
-                      {p.statut === "en_attente" && (
-                        <button className="btn btn-xs btn-primary" onClick={() => dispatch({ type: "validerPaiement", paiementId: p.id })}>
-                          Enregistrer & émettre le reçu
-                        </button>
+                      {onglet === "attente" ? (
+                        <div className="flex justify-end gap-2">
+                          <button className="btn btn-xs btn-outline btn-error" onClick={() => setRefus(e)}>
+                            Refuser
+                          </button>
+                          <button
+                            className="btn btn-xs btn-primary"
+                            disabled={reste > 0}
+                            title={reste > 0 ? "Le versement rapproché ne couvre pas le montant attendu" : ""}
+                            onClick={() => dispatch({ type: "deciderQuitus", etudiantId: e.id, valide: true })}
+                          >
+                            Valider
+                          </button>
+                        </div>
+                      ) : (
+                        <div>
+                          <QuitusBadge statut={e.quitus} />
+                          {q.motif && <p className="mt-1 max-w-48 text-left text-xs text-base-content/60">{q.motif}</p>}
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -122,6 +134,49 @@ export default function ComptablePage() {
           </table>
         </div>
       </Card>
+
+      {refus && (
+        <Modal
+          open
+          onClose={fermerRefus}
+          title={`Refuser le quitus de ${nomComplet(refus)}`}
+          footer={
+            <>
+              <button className="btn btn-sm btn-ghost" onClick={fermerRefus}>
+                Annuler
+              </button>
+              <button
+                className="btn btn-sm btn-error"
+                onClick={() => {
+                  if (!motif.trim()) return setErreur("Le motif est communiqué à l'étudiant : il est obligatoire.");
+                  dispatch({ type: "deciderQuitus", etudiantId: refus.id, valide: false, motif: motif.trim() });
+                  fermerRefus();
+                }}
+              >
+                Refuser le quitus
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-base-content/70">
+            Reste dû : <strong>{formatFCFA(resteDu(refus))}</strong>. L&apos;étudiant pourra corriger et renvoyer son quitus.
+          </p>
+          <label className="mt-4 block">
+            <span className="mb-1 block text-sm font-medium">Motif du refus</span>
+            <textarea
+              className={`textarea w-full ${erreur ? "textarea-error" : ""}`}
+              rows={3}
+              value={motif}
+              onChange={(e) => {
+                setMotif(e.target.value);
+                setErreur("");
+              }}
+              placeholder="Ex. versement partiel : 450 000 FCFA retrouvés sur le relevé"
+            />
+            {erreur && <span className="mt-1 block text-xs text-error">{erreur}</span>}
+          </label>
+        </Modal>
+      )}
     </>
   );
 }

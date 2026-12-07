@@ -9,9 +9,9 @@ import { useResiGest } from "@/lib/store";
 
 function statutChambre(c: Chambre) {
   if (c.etat === "maintenance") return { libelle: "Maintenance", classe: "border-base-300 bg-base-300/60 text-base-content/50" };
-  if (c.occupants.length === 0) return { libelle: "Libre", classe: "border-success/40 bg-success/10 text-success" };
-  if (placesLibres(c) > 0) return { libelle: "1 place libre", classe: "border-warning/40 bg-warning/10 text-warning" };
-  return { libelle: "Complète", classe: "border-primary/30 bg-primary/10 text-primary" };
+  if (c.occupants.length === 0) return { libelle: "Libre", classe: "border-primary/50 bg-primary/15 text-primary" };
+  if (placesLibres(c) > 0) return { libelle: "1 place libre", classe: "border-primary/25 bg-secondary/60 text-primary/80" };
+  return { libelle: "Complète", classe: "border-base-300 bg-base-200 text-base-content/60" };
 }
 
 export default function ChambresPage() {
@@ -23,7 +23,7 @@ export default function ChambresPage() {
   return (
     <>
       <EnTetePage
-        titre="Chambres & occupation"
+        titre="Chambres"
         description="Vue en temps réel des chambres par bâtiment. Cliquez sur une chambre pour voir ses occupants."
         actions={
           <div role="tablist" className="tabs tabs-box tabs-sm">
@@ -39,9 +39,9 @@ export default function ChambresPage() {
 
       <div className="mb-4 flex flex-wrap gap-4 text-xs text-base-content/70">
         {[
-          ["bg-success/30", "Libre"],
-          ["bg-warning/30", "Place libre (double)"],
-          ["bg-primary/30", "Complète"],
+          ["bg-primary/30", "Libre"],
+          ["bg-secondary", "Place libre (double)"],
+          ["bg-base-200 border border-base-300", "Complète"],
           ["bg-base-300", "Maintenance"],
         ].map(([c, l]) => (
           <span key={l} className="flex items-center gap-2">
@@ -60,7 +60,7 @@ export default function ChambresPage() {
               title={
                 <span className="flex items-center gap-2">
                   Bâtiment {b.code}
-                  <span className={`badge badge-sm ${b.genre === "M" ? "badge-info" : "badge-accent"}`}>{b.genre === "M" ? "Garçons" : "Filles"}</span>
+                  <span className={`badge badge-sm badge-soft ${b.genre === "M" ? "badge-info" : "badge-accent"}`}>{b.genre === "M" ? "Garçons" : "Filles"}</span>
                 </span>
               }
               actions={<span className="text-sm text-base-content/60">{libres} place(s) libre(s)</span>}

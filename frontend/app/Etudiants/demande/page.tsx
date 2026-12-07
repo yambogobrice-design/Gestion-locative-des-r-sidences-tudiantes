@@ -3,110 +3,135 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { EnTetePage } from "@/Component/AppShell";
-import Card from "@/Component/Card";
-import { formatFCFA, TARIFS, TypeChambre } from "@/lib/data";
+import { Bandeau } from "@/Component/Card";
+import TitreEcran from "@/Component/TitreEcran";
+import { ANNEE_COURANTE, ANNEES, CAMPUS, formatFCFA, TARIFS, TypeChambre } from "@/lib/data";
 import { useEtudiant, useResiGest } from "@/lib/store";
 
-export default function DemandeChambre() {
+/** Formulaire US02 (maquette 2). */
+export default function DemandeLogement() {
   const { etat, dispatch, session } = useResiGest();
   const router = useRouter();
   const etu = useEtudiant(session?.etudiantId);
+  const [annee, setAnnee] = useState(ANNEE_COURANTE);
   const [type, setType] = useState<TypeChambre>("double");
-  const [reprise, setReprise] = useState(false);
-  const [chambreReprise, setChambreReprise] = useState("");
-  const [commentaire, setCommentaire] = useState("");
+  const [renouvellement, setRenouvellement] = useState(false);
+  const [chambreActuelle, setChambreActuelle] = useState("");
+  const [avecCaution, setAvecCaution] = useState(true);
+  // Simule la réponse 409 DEMANDE_ACTIVE de l'API, affichée au niveau de l'année
+  const [demandeActive, setDemandeActive] = useState(false);
   if (!etu) return null;
 
-  const enCours = etat.demandes.find((d) => d.etudiantId === etu.id && d.statut !== "rejetee");
+  const quitusValide = etu.quitus === "valide";
 
-  if (enCours) {
-    return (
-      <>
-        <EnTetePage titre="Demande de chambre" />
-        <Card className="max-w-xl">
-          <p className="text-sm">
-            Vous avez déjà une demande en cours (<span className="font-mono">{enCours.id}</span>).
-          </p>
-          <Link href="/Etudiants" className="btn btn-sm btn-outline mt-4">
-            Suivre ma demande
-          </Link>
-        </Card>
-      </>
-    );
-  }
-
-  if (etu.quitus !== "valide") {
-    return (
-      <>
-        <EnTetePage titre="Demande de chambre" />
-        <Card className="max-w-xl">
-          <p className="text-sm">Votre quitus doit être validé par la comptabilité avant de pouvoir déposer une demande.</p>
-          <Link href="/Etudiants/verification" className="btn btn-sm btn-primary mt-4">
-            Voir mon quitus
-          </Link>
-        </Card>
-      </>
-    );
+  function envoyer(e: React.FormEvent) {
+    e.preventDefault();
+    if (!etu || !quitusValide) return;
+    const active = etat.demandes.some((d) => d.etudiantId === etu.id && d.annee === annee && d.statut !== "rejetee");
+    if (active) return setDemandeActive(true);
+    dispatch({
+      type: "deposer",
+      etudiantId: etu.id,
+      annee,
+      typeSouhaite: type,
+      reprise: renouvellement,
+      chambreReprise: renouvellement ? chambreActuelle.trim().toUpperCase() || undefined : undefined,
+      avecCaution,
+      auteur: `${etu.prenom} ${etu.nom}`,
+    });
+    router.push("/Etudiants");
   }
 
   return (
     <>
-      <EnTetePage titre="Demande de chambre" description="Votre demande sera instruite par la DSG. Le bâtiment est attribué selon votre sexe." />
-      <Card className="max-w-2xl">
-        <form
-          className="space-y-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            dispatch({
-              type: "deposer",
-              etudiantId: etu.id,
-              typeSouhaite: type,
-              reprise,
-              chambreReprise: reprise ? chambreReprise.trim().toUpperCase() || undefined : undefined,
-              commentaire: commentaire.trim() || undefined,
-              auteur: `${etu.prenom} ${etu.nom}`,
-            });
-            router.push("/Etudiants");
-          }}
-        >
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium">Type de chambre</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {(["simple", "double"] as TypeChambre[]).map((t) => (
-                <label key={t} className={`cursor-pointer rounded-box border p-4 ${type === t ? "border-primary bg-primary/5" : "border-base-300"}`}>
-                  <input type="radio" name="type" className="radio radio-sm radio-primary mr-2" checked={type === t} onChange={() => setType(t)} />
-                  <span className="font-medium capitalize">Chambre {t}</span>
-                  <span className="mt-1 block text-xs text-base-content/60">{formatFCFA(TARIFS.loyer[t])} / semestre</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+      <TitreEcran titre="Demande de logement" sousTitre={`Campus ${CAMPUS} · 2iE`} retour="/Etudiants" />
 
-          <label className="flex cursor-pointer items-start gap-3">
-            <input type="checkbox" className="checkbox checkbox-sm checkbox-primary mt-0.5" checked={reprise} onChange={(e) => setReprise(e.target.checked)} />
-            <span className="text-sm">
-              <span className="font-medium">Je reprends ma chambre actuelle</span>
-              <span className="block text-base-content/60">Pas de caution à verser en cas de reprise.</span>
-            </span>
-          </label>
-          {reprise && (
-            <input className="input w-full sm:w-60" placeholder="N° de chambre (ex. B3-105)" value={chambreReprise} onChange={(e) => setChambreReprise(e.target.value)} />
-          )}
+      {demandeActive && (
+        <Bandeau ton="error" titre="Envoi bloqué" className="mb-4">
+          Vous avez déjà une demande active pour cette année.
+        </Bandeau>
+      )}
+      {!quitusValide && (
+        <Bandeau ton="warning" titre="Quitus non validé" className="mb-4">
+          Le dépôt est disponible après validation de votre quitus par la comptabilité.{" "}
+          <Link href="/Etudiants/verification" className="link font-medium">
+            Voir mon quitus
+          </Link>
+        </Bandeau>
+      )}
 
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium">Commentaire (facultatif)</span>
-            <textarea className="textarea w-full" rows={3} value={commentaire} onChange={(e) => setCommentaire(e.target.value)} />
-          </label>
+      <form onSubmit={envoyer} className="space-y-5 rounded-box border border-base-300 bg-base-100 p-4">
+        <label className="block">
+          <span className="mb-1 block text-xs font-semibold">Année universitaire</span>
+          <select
+            className={`select w-full ${demandeActive ? "select-error" : ""}`}
+            value={annee}
+            onChange={(e) => {
+              setAnnee(e.target.value);
+              setDemandeActive(false);
+            }}
+          >
+            {ANNEES.map((a) => (
+              <option key={a}>{a}</option>
+            ))}
+          </select>
+          {demandeActive && <span className="mt-1 block text-xs text-error">Vous avez déjà une demande active pour cette année.</span>}
+        </label>
 
-          <div className="rounded-box bg-base-200 p-4 text-sm">
-            Pièces jointes automatiquement : autorisation d&apos;accès {etu.autorisationAcces ? "✓" : "✗"}, quitus validé ✓.
-            {!reprise && ` Caution exigée à l'attribution : ${formatFCFA(TARIFS.caution)}.`}
+        <fieldset>
+          <legend className="mb-2 text-xs font-semibold">Type de chambre souhaité</legend>
+          <div className="grid grid-cols-2 gap-3">
+            {(["simple", "double"] as TypeChambre[]).map((t) => (
+              <label
+                key={t}
+                className={`cursor-pointer rounded-box border p-3 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-primary ${
+                  type === t ? "border-primary bg-primary/5" : "border-base-300 hover:border-base-content/30"
+                }`}
+              >
+                <input type="radio" name="type" className="sr-only" checked={type === t} onChange={() => setType(t)} />
+                <span className="block text-sm font-semibold capitalize">{t}</span>
+                <span className="mt-0.5 block text-xs text-base-content/60">{formatFCFA(TARIFS.loyer[t])} / semestre</span>
+              </label>
+            ))}
           </div>
+        </fieldset>
 
-          <button className="btn btn-primary">Déposer ma demande</button>
-        </form>
-      </Card>
+        <div className="divide-y divide-base-300 border-t border-base-300">
+          <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
+            <span>
+              <span className="block text-sm font-semibold">Renouvellement</span>
+              <span className="block text-xs text-base-content/60">Reconduction de votre logement actuel</span>
+            </span>
+            <input
+              type="checkbox"
+              className="toggle toggle-primary"
+              checked={renouvellement}
+              onChange={(e) => {
+                setRenouvellement(e.target.checked);
+                // Pas de nouvelle caution pour une reconduction
+                setAvecCaution(!e.target.checked);
+              }}
+            />
+          </label>
+          {renouvellement && (
+            <label className="block py-3">
+              <span className="mb-1 block text-xs font-semibold">Chambre actuelle (facultatif)</span>
+              <input className="input w-full" placeholder="Ex. B3-105" value={chambreActuelle} onChange={(e) => setChambreActuelle(e.target.value)} />
+            </label>
+          )}
+          <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
+            <span>
+              <span className="block text-sm font-semibold">Avec caution</span>
+              <span className="block text-xs text-base-content/60">Inclure le dépôt de garantie ({formatFCFA(TARIFS.caution)})</span>
+            </span>
+            <input type="checkbox" className="toggle toggle-primary" checked={avecCaution} onChange={(e) => setAvecCaution(e.target.checked)} />
+          </label>
+        </div>
+
+        <button className="btn btn-primary w-full" disabled={!quitusValide}>
+          Envoyer la demande
+        </button>
+      </form>
     </>
   );
 }

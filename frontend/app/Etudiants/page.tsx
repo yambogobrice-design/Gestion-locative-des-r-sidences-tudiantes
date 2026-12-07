@@ -1,112 +1,129 @@
 "use client";
 
 import Link from "next/link";
-import { EnTetePage } from "@/Component/AppShell";
-import { QuitusBadge, StatutBadge } from "@/Component/Badge";
-import Card from "@/Component/Card";
-import { formatDate, formatFCFA } from "@/lib/data";
+import { StatutBadge } from "@/Component/Badge";
+import { Bandeau, Champ } from "@/Component/Card";
+import Icon from "@/Component/Icon";
+import TitreEcran from "@/Component/TitreEcran";
+import { ANNEE_COURANTE, CAMPUS, Demande, formatDate } from "@/lib/data";
 import { useEtudiant, useResiGest } from "@/lib/store";
 
-export default function EspaceEtudiant() {
+function BandeauStatut({ d }: { d: Demande }) {
+  switch (d.statut) {
+    case "soumise":
+      return <Bandeau ton="info" titre="Dossier transmis à la DSG">Votre demande sera instruite par le gestionnaire des résidences.</Bandeau>;
+    case "en_instruction":
+      return <Bandeau ton="info" titre="Dossier en cours d'instruction">Le gestionnaire vérifie les pièces de votre dossier.</Bandeau>;
+    case "validee":
+      return (
+        <Bandeau ton="info" titre="Dossier validé par la DSG">
+          Votre demande a été validée. L&apos;attribution de votre chambre est en cours de traitement par le gestionnaire.
+        </Bandeau>
+      );
+    case "liste_attente":
+      return <Bandeau ton="warning" titre="Demande en liste d'attente">{d.motif}</Bandeau>;
+    case "attribuee":
+      return (
+        <Bandeau ton="success" titre={`Chambre ${d.chambreId} attribuée`}>
+          {d.clesRemises
+            ? "Les clés vous ont été remises."
+            : "Présentez-vous chez le concierge pour l'état des lieux d'entrée et la remise des clés."}
+        </Bandeau>
+      );
+    case "rejetee":
+      return <Bandeau ton="error" titre="Demande rejetée">{d.motif}</Bandeau>;
+  }
+}
+
+/** Frise En attente → Validée → Attribuée. */
+function Etapes({ d }: { d: Demande }) {
+  const atteinte = { soumise: 0, en_instruction: 0, validee: 1, liste_attente: 0, rejetee: 0, attribuee: 2 }[d.statut];
+  const etapes = ["En attente", "Validée", "Attribuée"];
+  const bloquee = d.statut === "rejetee" ? "Rejetée" : d.statut === "liste_attente" ? "Liste d'attente" : null;
+  return (
+    <ol className="grid grid-cols-3 py-4">
+      {etapes.map((e, i) => {
+        const faite = i <= atteinte;
+        const arret = bloquee && i === 1;
+        return (
+          <li key={e} className="relative flex flex-col items-center gap-1.5 text-center">
+            {i > 0 && <span className={`absolute right-1/2 top-3.5 h-0.5 w-full ${faite ? "bg-primary" : "bg-base-300"}`} aria-hidden="true" />}
+            <span
+              className={`relative z-10 grid size-7 place-items-center rounded-full text-xs font-bold ${
+                arret ? (d.statut === "rejetee" ? "bg-error text-error-content" : "bg-warning text-warning-content") : faite ? "bg-primary text-primary-content" : "border border-base-300 bg-base-100 text-base-content/50"
+              }`}
+            >
+              {arret ? "!" : faite ? <Icon name="check" className="size-4" /> : i + 1}
+            </span>
+            <span className={`text-xs ${faite || arret ? "font-semibold" : "text-base-content/50"} ${i === atteinte && !bloquee ? "text-primary" : ""}`}>
+              {arret ? bloquee : e}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export default function MaDemande() {
   const { etat, session } = useResiGest();
   const etu = useEtudiant(session?.etudiantId);
   if (!etu) return null;
 
   const demandes = etat.demandes.filter((d) => d.etudiantId === etu.id).sort((a, b) => b.dateDepot.localeCompare(a.dateDepot));
-  const derniere = demandes[0];
-  const paiements = etat.paiements.filter((p) => p.etudiantId === etu.id);
+  const d = demandes.find((x) => x.annee === ANNEE_COURANTE) ?? demandes[0];
 
   return (
     <>
-      <EnTetePage titre={`Bonjour ${etu.prenom}`} description={`${etu.matricule} · ${etu.filiere}`} />
+      <TitreEcran titre="Ma demande" droite={d?.annee ?? ANNEE_COURANTE} />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card title="Quitus du semestre">
-          <QuitusBadge statut={etu.quitus} />
-          <p className="mt-3 text-sm text-base-content/70">
+      {!d ? (
+        <div className="rounded-box border border-base-300 bg-base-100 p-5 text-sm">
+          <p className="font-semibold">Aucune demande pour {ANNEE_COURANTE}</p>
+          <p className="mt-1 text-base-content/70">
             {etu.quitus === "valide"
-              ? "Votre versement semestriel est validé par la comptabilité. Vous pouvez déposer une demande de chambre."
-              : etu.quitus === "soumis"
-                ? "Votre quitus est en cours de vérification par la comptabilité."
-                : "Remplissez votre quitus pour faire valider votre versement semestriel."}
+              ? "Votre quitus est validé : vous pouvez déposer une demande de logement."
+              : "Le dépôt d'une demande est possible après validation de votre quitus par la comptabilité."}
           </p>
-          {etu.quitus !== "valide" && etu.quitus !== "soumis" && (
-            <Link href="/Etudiants/verification" className="btn btn-primary btn-sm mt-4">
-              Remplir mon quitus
-            </Link>
-          )}
-        </Card>
-
-        <Card title="Ma demande de chambre" className="lg:col-span-2">
-          {!derniere ? (
-            <div>
-              <p className="text-sm text-base-content/70">Vous n&apos;avez pas encore déposé de demande.</p>
-              <Link href="/Etudiants/demande" className="btn btn-primary btn-sm mt-4">
-                Demander une chambre
-              </Link>
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
+        </div>
+      ) : (
+        <>
+          <BandeauStatut d={d} />
+          <section className="mt-4 rounded-box border border-base-300 bg-base-100 p-4">
+            <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-sm">{derniere.id}</span>
-                  <StatutBadge statut={derniere.statut} />
-                </div>
-                <p className="mt-2 text-sm">Chambre {derniere.typeSouhaite}</p>
-                {derniere.chambreId && (
-                  <p className="mt-3 rounded-lg bg-success/10 p-3 text-sm">
-                    Chambre attribuée : <strong>{derniere.chambreId}</strong>
-                    <br />
-                    {derniere.clesRemises ? "Clés remises." : "Présentez-vous chez le concierge pour l'état des lieux et la remise des clés."}
-                  </p>
-                )}
-                {derniere.motif && (derniere.statut === "rejetee" || derniere.statut === "liste_attente") && (
-                  <p className="mt-3 rounded-lg bg-base-200 p-3 text-sm">Motif : {derniere.motif}</p>
-                )}
+                <p className="text-xs text-base-content/60">Référence de dossier</p>
+                <p className="font-mono text-base font-bold">{d.id}</p>
               </div>
-              <ul className="space-y-2 border-base-300 text-sm sm:border-l sm:pl-4">
-                {derniere.historique.map((h, i) => (
+              <StatutBadge statut={d.statut} />
+            </div>
+            <Etapes d={d} />
+            <dl className="grid grid-cols-2 gap-4 border-t border-base-300 pt-4">
+              <Champ label="Type souhaité">Chambre {d.typeSouhaite}</Champ>
+              <Champ label="Campus">{CAMPUS}</Champ>
+              <Champ label="Date de dépôt">{formatDate(d.dateDepot)}</Champ>
+              <Champ label="Renouvellement">{d.reprise ? `Oui${d.chambreReprise ? ` (${d.chambreReprise})` : ""}` : "Non (nouvelle)"}</Champ>
+              <Champ label="Caution">{d.avecCaution ? "Incluse" : "Non"}</Champ>
+              {d.chambreId && <Champ label="Chambre attribuée">{d.chambreId}</Champ>}
+            </dl>
+            <details className="mt-4 border-t border-base-300 pt-3 text-sm">
+              <summary className="cursor-pointer text-xs font-semibold text-base-content/70">Historique du dossier</summary>
+              <ul className="mt-2 space-y-2">
+                {d.historique.map((h, i) => (
                   <li key={i}>
                     <p>{h.action}</p>
                     <p className="text-xs text-base-content/60">{formatDate(h.date)}</p>
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
-        </Card>
-      </div>
+            </details>
+          </section>
+        </>
+      )}
 
-      <Card title="Mes échéances et reçus" className="mt-6">
-        {paiements.length === 0 ? (
-          <p className="text-sm text-base-content/60">Aucune échéance pour le moment. Elles apparaissent après l&apos;attribution d&apos;une chambre.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="table table-sm">
-              <thead>
-                <tr>
-                  <th>Nature</th>
-                  <th>Semestre</th>
-                  <th>Montant</th>
-                  <th>Statut</th>
-                  <th>Reçu</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paiements.map((p) => (
-                  <tr key={p.id}>
-                    <td className="capitalize">{p.nature}</td>
-                    <td>{p.semestre}</td>
-                    <td className="tabular-nums">{formatFCFA(p.montant)}</td>
-                    <td>{p.statut === "valide" ? <span className="badge badge-sm badge-success">Payé</span> : <span className="badge badge-sm badge-warning">À payer à la banque</span>}</td>
-                    <td className="font-mono text-xs">{p.recu ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+      <Link href="/Etudiants/demande" className="btn btn-primary mt-4 w-full">
+        <Icon name="plus" className="size-4" /> Déposer une nouvelle demande
+      </Link>
     </>
   );
 }
