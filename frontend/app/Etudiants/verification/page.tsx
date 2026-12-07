@@ -1,54 +1,113 @@
 "use client";
 
-import { useState } from "react";
-import { EnTetePage } from "@/Component/AppShell";
+import Link from "next/link";
+import React, { useState } from "react";
 import { QuitusBadge } from "@/Component/Badge";
-import Card from "@/Component/Card";
-import { SEMESTRE_COURANT } from "@/lib/data";
+import { Bandeau, Champ } from "@/Component/Card";
+import TitreEcran from "@/Component/TitreEcran";
+import { formatDate, formatFCFA, MONTANT_QUITUS, SEMESTRE_COURANT, SEMESTRES } from "@/lib/data";
 import { useEtudiant, useResiGest } from "@/lib/store";
 
-export default function VerificationQuitus() {
+/** Quitus de début de semestre (US06, parcours corrigé). */
+export default function QuitusSemestriel() {
   const { dispatch, session } = useResiGest();
   const etu = useEtudiant(session?.etudiantId);
+  const [semestre, setSemestre] = useState(SEMESTRE_COURANT);
   const [reference, setReference] = useState("");
-  const [erreur, setErreur] = useState("");
+  const [montant, setMontant] = useState(String(MONTANT_QUITUS));
+  const [erreurs, setErreurs] = useState<{ reference?: string; montant?: string }>({});
   if (!etu) return null;
 
+  const info = etu.quitusInfo;
   const modifiable = etu.quitus === "non_soumis" || etu.quitus === "rejete";
+
+  function envoyer(e: React.FormEvent) {
+    e.preventDefault();
+    if (!etu) return;
+    const montantNb = Number(montant.replace(/\s/g, ""));
+    const err: typeof erreurs = {};
+    if (reference.trim().length < 4) err.reference = "Saisissez la référence du bordereau de versement.";
+    if (!Number.isFinite(montantNb) || montantNb <= 0) err.montant = "Saisissez le montant versé.";
+    setErreurs(err);
+    if (Object.keys(err).length) return;
+    dispatch({ type: "soumettreQuitus", etudiantId: etu.id, info: { semestre, reference: reference.trim().toUpperCase(), montantDeclare: montantNb } });
+  }
 
   return (
     <>
-      <EnTetePage titre="Quitus semestriel" description={`Faites valider votre versement du semestre ${SEMESTRE_COURANT} par la comptabilité.`} />
-      <Card className="max-w-xl">
-        <div className="mb-4 flex items-center gap-2 text-sm">
-          Statut actuel : <QuitusBadge statut={etu.quitus} />
-        </div>
-        {modifiable ? (
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (reference.trim().length < 4) return setErreur("Saisissez la référence du bordereau bancaire.");
-              dispatch({ type: "soumettreQuitus", etudiantId: etu.id, reference: reference.trim() });
-            }}
-          >
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium">Référence du bordereau de versement</span>
-              <input className="input w-full" value={reference} onChange={(e) => {
-                  setReference(e.target.value);
-                  setErreur("");
-                }} placeholder="Ex. BOA-123456" />
-              {erreur && <span className="mt-1 block text-xs text-error">{erreur}</span>}
-            </label>
-            <button className="btn btn-primary">Soumettre mon quitus</button>
-          </form>
-        ) : (
-          <p className="text-sm text-base-content/70">
-            Référence transmise : <span className="font-mono">{etu.quitusReference ?? "—"}</span>.{" "}
-            {etu.quitus === "soumis" ? "La comptabilité vérifie votre versement." : "Votre quitus est validé."}
-          </p>
-        )}
-      </Card>
+      <TitreEcran titre="Quitus semestriel" droite={info?.semestre ?? SEMESTRE_COURANT} />
+
+      {etu.quitus === "soumis" && (
+        <Bandeau ton="info" titre="En attente de validation">
+          La comptabilité rapproche votre versement du relevé bancaire.
+        </Bandeau>
+      )}
+      {etu.quitus === "valide" && (
+        <Bandeau ton="success" titre="Quitus validé">
+          Vous pouvez déposer votre demande de logement.{" "}
+          <Link href="/Etudiants/demande" className="link font-medium">
+            Déposer une demande
+          </Link>
+        </Bandeau>
+      )}
+      {etu.quitus === "rejete" && (
+        <Bandeau ton="error" titre="Quitus refusé">
+          Motif : {info?.motif ?? "non précisé"}. Corrigez puis renvoyez votre quitus.
+        </Bandeau>
+      )}
+
+      {info && etu.quitus !== "non_soumis" && (
+        <section className="mt-4 rounded-box border border-base-300 bg-base-100 p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-sm font-semibold">Dernier envoi</p>
+            <QuitusBadge statut={etu.quitus} />
+          </div>
+          <dl className="grid grid-cols-2 gap-4">
+            <Champ label="Semestre">{info.semestre}</Champ>
+            <Champ label="Référence">
+              <span className="font-mono">{info.reference}</span>
+            </Champ>
+            <Champ label="Montant déclaré">{formatFCFA(info.montantDeclare)}</Champ>
+            <Champ label="Envoyé le">{formatDate(info.dateEnvoi)}</Champ>
+            {info.dateDecision && <Champ label="Décision le">{formatDate(info.dateDecision)}</Champ>}
+          </dl>
+        </section>
+      )}
+
+      {modifiable && (
+        <form onSubmit={envoyer} className="mt-4 space-y-4 rounded-box border border-base-300 bg-base-100 p-4" noValidate>
+          <p className="text-sm text-base-content/70">Déclarez votre versement semestriel effectué à la banque.</p>
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold">Semestre</span>
+            <select className="select w-full" value={semestre} onChange={(e) => setSemestre(e.target.value)}>
+              {SEMESTRES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold">Référence du bordereau</span>
+            <input
+              className={`input w-full font-mono ${erreurs.reference ? "input-error" : ""}`}
+              placeholder="Ex. BOA-123456"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+            />
+            {erreurs.reference && <span className="mt-1 block text-xs text-error">{erreurs.reference}</span>}
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold">Montant déclaré (FCFA)</span>
+            <input
+              inputMode="numeric"
+              className={`input w-full ${erreurs.montant ? "input-error" : ""}`}
+              value={montant}
+              onChange={(e) => setMontant(e.target.value)}
+            />
+            {erreurs.montant && <span className="mt-1 block text-xs text-error">{erreurs.montant}</span>}
+          </label>
+          <button className="btn btn-primary w-full">{etu.quitus === "rejete" ? "Renvoyer le quitus" : "Envoyer le quitus"}</button>
+        </form>
+      )}
     </>
   );
 }

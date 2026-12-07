@@ -1,21 +1,36 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import React, { useEffect } from "react";
-import { COMPTES_DEMO, Role } from "@/lib/data";
+import { COMPTES_DEMO, LIBELLES_ROLE, Role } from "@/lib/data";
 import { useResiGest } from "@/lib/store";
-import Footer from "./Footer";
 import Navbar from "./Navbar";
-import Sidebar, { ItemNavigation } from "./Sidebar";
+import Sidebar, { ItemNavigation, itemActif } from "./Sidebar";
 
-const LIBELLES_ROLE: Record<Role, string> = {
-  dsg: "Gestionnaire DSG",
-  etudiant: "Étudiant",
-  concierge: "Concierge",
-  comptable: "Comptable",
-};
+/** Connexion automatique au profil de démonstration de l'espace ouvert directement par URL. */
+export function useSessionEspace(role: Role) {
+  const { session, pret, connecter } = useResiGest();
+  const autorise = session?.role === role;
+  // TEMPORAIRE (pas de backend) : pas de contrôle d'accès.
+  // À remplacer par une vraie vérification de session quand l'API sera prête.
+  useEffect(() => {
+    if (pret && !autorise) {
+      const demo = COMPTES_DEMO.find((c) => c.role === role)!;
+      connecter({ role, nom: demo.nom, email: demo.email, etudiantId: demo.etudiantId });
+    }
+  }, [pret, autorise, role, connecter]);
+  return pret && autorise ? session : null;
+}
 
-/** Gabarit commun des espaces connectés : contrôle du rôle, menu latéral, barre supérieure. */
+export function Chargement() {
+  return (
+    <div className="grid min-h-screen place-items-center">
+      <span className="loading loading-spinner loading-lg text-primary" />
+    </div>
+  );
+}
+
+/** Gabarit des espaces DSG, concierge et comptable : menu latéral et barre supérieure. */
 export default function AppShell({
   role,
   espace,
@@ -27,27 +42,12 @@ export default function AppShell({
   items: ItemNavigation[];
   children: React.ReactNode;
 }) {
-  const { session, pret, connecter, deconnecter } = useResiGest();
+  const { deconnecter } = useResiGest();
+  const session = useSessionEspace(role);
   const router = useRouter();
-  const autorise = session?.role === role;
+  const pathname = usePathname();
 
-  // TEMPORAIRE (pas de backend) : pas de contrôle d'accès.
-  // En ouvrant directement l'URL d'un espace, on prend le profil de démonstration de cet espace.
-  // À remplacer par une vraie vérification de session quand l'API sera prête.
-  useEffect(() => {
-    if (pret && !autorise) {
-      const demo = COMPTES_DEMO.find((c) => c.role === role)!;
-      connecter({ role, nom: demo.nom, email: demo.email, etudiantId: demo.etudiantId });
-    }
-  }, [pret, autorise, role, connecter]);
-
-  if (!pret || !autorise) {
-    return (
-      <div className="grid min-h-screen place-items-center">
-        <span className="loading loading-spinner loading-lg text-primary" />
-      </div>
-    );
-  }
+  if (!session) return <Chargement />;
 
   const drawerId = `drawer-${role}`;
   return (
@@ -55,6 +55,7 @@ export default function AppShell({
       <input id={drawerId} type="checkbox" className="drawer-toggle" />
       <div className="drawer-content flex min-h-screen flex-col">
         <Navbar
+          titre={itemActif(items, pathname)?.label ?? espace}
           nom={session.nom}
           role={LIBELLES_ROLE[role]}
           drawerId={drawerId}
@@ -63,8 +64,7 @@ export default function AppShell({
             router.replace("/Connexion");
           }}
         />
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8">{children}</main>
-        <Footer />
+        <main className="w-full flex-1 px-4 py-6 lg:px-8">{children}</main>
       </div>
       <div className="drawer-side z-30">
         <label htmlFor={drawerId} className="drawer-overlay" aria-label="Fermer le menu" />
@@ -74,12 +74,14 @@ export default function AppShell({
   );
 }
 
-export function EnTetePage({ titre, description, actions }: { titre: string; description?: string; actions?: React.ReactNode }) {
+/** Introduction d'un écran : le titre est dans la barre supérieure, on garde ici la description et les actions. */
+export function EnTetePage({ titre, description, actions }: { titre: string; description?: React.ReactNode; actions?: React.ReactNode }) {
+  if (!description && !actions) return <h1 className="sr-only">{titre}</h1>;
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{titre}</h1>
-        {description && <p className="mt-1 text-sm text-base-content/60">{description}</p>}
+        <h1 className="sr-only">{titre}</h1>
+        {description && <div className="text-sm text-base-content/60">{description}</div>}
       </div>
       {actions}
     </div>

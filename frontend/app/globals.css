@@ -3,44 +3,75 @@
   themes: false;
 }
 
-/* Thème ResiGest : tons latérite des résidences de 2iE + vert profond */
+/*
+ * Design system ResiGest · 2iE
+ * Maquettes du livrable L2 : bleu marine institutionnel, fonds clairs, cartes blanches, badges doux.
+ * Le logo 2iE garde ses couleurs (gris et 4 carrés rouge, jaune, vert, bleu : voir public/).
+ */
 @plugin "daisyui/theme" {
-  name: "resigest";
+  name: "2ie";
   default: true;
   color-scheme: light;
   --color-base-100: #ffffff;
-  --color-base-200: #f7f4f0;
-  --color-base-300: #e9e2d9;
-  --color-base-content: #2b2420;
-  --color-primary: #b4532a;
+  --color-base-200: #f5f7fa;
+  --color-base-300: #e2e8f0;
+  --color-base-content: #1a1a1a;
+  --color-primary: #1f4e79;
   --color-primary-content: #ffffff;
-  --color-secondary: #1f5f4a;
-  --color-secondary-content: #ffffff;
-  --color-accent: #d99a3d;
-  --color-accent-content: #2b2420;
-  --color-neutral: #3a2f2a;
-  --color-neutral-content: #f7f4f0;
-  --color-info: #2f6f9f;
+  --color-secondary: #deeaf6;
+  --color-secondary-content: #0f2d4a;
+  --color-accent: #2f6fa8;
+  --color-accent-content: #ffffff;
+  --color-neutral: #475569;
+  --color-neutral-content: #ffffff;
+  --color-info: #1f6fb2;
   --color-info-content: #ffffff;
-  --color-success: #2e7d4f;
+  --color-success: #15803d;
   --color-success-content: #ffffff;
-  --color-warning: #c98a12;
+  --color-warning: #b45309;
   --color-warning-content: #ffffff;
-  --color-error: #b3261e;
+  --color-error: #b91c1c;
   --color-error-content: #ffffff;
   --radius-selector: 0.5rem;
   --radius-field: 0.5rem;
-  --radius-box: 0.75rem;
+  --radius-box: 0.5rem;
   --border: 1px;
   --depth: 0;
   --noise: 0;
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
+  /* Couleurs des 4 carrés du logo 2iE */
+  --color-2ie-rouge: #d7141a;
+  --color-2ie-jaune: #ebc000;
+  --color-2ie-vert: #339933;
+  --color-2ie-bleu: #1a9ad6;
+  --color-2ie-gris: #58595b;
 }
 
 body {
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-inter), system-ui, sans-serif;
+}
+
+/* Onglets actifs en bleu, comme le reste de l'interface */
+.tabs-box .tab.tab-active {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+/* Impression des reçus et attestations : seule la zone imprimable apparaît. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .zone-impression,
+  .zone-impression * {
+    visibility: visible;
+  }
+  .zone-impression {
+    position: absolute;
+    inset: 0;
+  }
 }

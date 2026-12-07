@@ -44,7 +44,7 @@ export default function DemandesPage() {
 
   return (
     <>
-      <EnTetePage titre="Instruction des demandes" description="Vérifiez les pièces de chaque dossier puis validez, mettez en liste d'attente ou rejetez la demande." />
+      <EnTetePage titre="Demandes" description="Vérifiez les pièces de chaque dossier puis validez, mettez en liste d'attente ou rejetez la demande." />
 
       <Card>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -102,7 +102,7 @@ export default function DemandesPage() {
                     </td>
                     <td>
                       <span className="capitalize">{d.typeSouhaite}</span>
-                      {d.reprise && <span className="badge badge-xs badge-secondary badge-outline ml-2">Reprise {d.chambreReprise}</span>}
+                      {d.reprise && <span className="badge badge-xs badge-soft badge-info ml-2">Renouvellement {d.chambreReprise ?? ""}</span>}
                     </td>
                     <td>
                       <span className={`font-medium tabular-nums ${nbPieces === 3 ? "text-success" : "text-error"}`}>{nbPieces}/3</span>
@@ -166,7 +166,6 @@ function DossierDemande({ demandeId, onClose }: { demandeId: string | null; onCl
     <Modal
       open={!!demandeId}
       onClose={fermer}
-      wide
       title={
         <span className="flex items-center gap-3">
           Dossier {d.id} <StatutBadge statut={d.statut} />
@@ -232,8 +231,12 @@ function DossierDemande({ demandeId, onClose }: { demandeId: string | null; onCl
             <dd>Chambre {d.typeSouhaite}</dd>
             <dt className="text-base-content/60">Déposée le</dt>
             <dd>{formatDate(d.dateDepot)}</dd>
+            <dt className="text-base-content/60">Année</dt>
+            <dd>{d.annee}</dd>
+            <dt className="text-base-content/60">Renouvellement</dt>
+            <dd>{d.reprise ? `Oui${d.chambreReprise ? ` (${d.chambreReprise})` : ""}` : "Non (nouvelle)"}</dd>
             <dt className="text-base-content/60">Caution</dt>
-            <dd>{d.reprise ? `Dispensée (reprise de ${d.chambreReprise ?? "sa chambre"})` : `Exigée · ${formatFCFA(TARIFS.caution)}`}</dd>
+            <dd>{d.avecCaution ? formatFCFA(TARIFS.caution) : "Non demandée"}</dd>
             <dt className="text-base-content/60">Loyer semestriel</dt>
             <dd>{formatFCFA(TARIFS.loyer[d.typeSouhaite])}</dd>
             {d.chambreId && (

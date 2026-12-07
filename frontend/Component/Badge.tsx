@@ -1,20 +1,19 @@
 import React from "react";
-import { LIBELLES_STATUT, StatutDemande, StatutQuitus, TONS_STATUT } from "@/lib/data";
+import { LIBELLES_QUITUS, LIBELLES_STATUT, StatutDemande, StatutQuitus, TONS_STATUT } from "@/lib/data";
 
 export function StatutBadge({ statut }: { statut: StatutDemande }) {
   return <span className={`badge badge-sm whitespace-nowrap ${TONS_STATUT[statut]}`}>{LIBELLES_STATUT[statut]}</span>;
 }
 
-const QUITUS: Record<StatutQuitus, [string, string]> = {
-  non_soumis: ["Non soumis", "badge-ghost"],
-  soumis: ["À valider", "badge-warning"],
-  valide: ["Validé", "badge-success"],
-  rejete: ["Rejeté", "badge-error"],
+const TONS_QUITUS: Record<StatutQuitus, string> = {
+  non_soumis: "badge-neutral badge-soft",
+  soumis: "badge-warning badge-soft",
+  valide: "badge-success badge-soft",
+  rejete: "badge-error badge-soft",
 };
 
 export function QuitusBadge({ statut }: { statut: StatutQuitus }) {
-  const [libelle, ton] = QUITUS[statut];
-  return <span className={`badge badge-sm whitespace-nowrap ${ton}`}>{libelle}</span>;
+  return <span className={`badge badge-sm whitespace-nowrap ${TONS_QUITUS[statut]}`}>{LIBELLES_QUITUS[statut]}</span>;
 }
 
 export function Piece({ ok, label }: { ok: boolean; label: string }) {

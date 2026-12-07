@@ -2,8 +2,12 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useState } from "react";
 import {
+  ajouterJours,
   aujourdhui,
+  Attestation,
   AttributionExceptionnelle,
+  Passeport,
+  QuitusSemestre,
   Demande,
   EtatApplication,
   EtatDesLieux,
@@ -15,8 +19,8 @@ import {
   TypeChambre,
 } from "./data";
 
-const CLE_ETAT = "resigest-etat-v1";
-const CLE_SESSION = "resigest-session-v1";
+const CLE_ETAT = "resigest-etat-v2";
+const CLE_SESSION = "resigest-session-v2";
 
 export interface Session {
   role: Role;
@@ -30,12 +34,25 @@ type Action =
   | { type: "reinitialiser" }
   | { type: "decider"; demandeId: string; statut: StatutDemande; motif?: string; auteur: string }
   | { type: "attribuer"; demandeId: string; chambreId: string; exceptionnelle?: AttributionExceptionnelle; auteur: string }
-  | { type: "deposer"; etudiantId: string; typeSouhaite: TypeChambre; reprise: boolean; chambreReprise?: string; commentaire?: string; auteur: string }
-  | { type: "soumettreQuitus"; etudiantId: string; reference: string }
-  | { type: "deciderQuitus"; etudiantId: string; valide: boolean }
+  | {
+      type: "deposer";
+      etudiantId: string;
+      annee: string;
+      typeSouhaite: TypeChambre;
+      reprise: boolean;
+      avecCaution: boolean;
+      chambreReprise?: string;
+      commentaire?: string;
+      auteur: string;
+    }
+  | { type: "soumettreQuitus"; etudiantId: string; info: Omit<QuitusSemestre, "dateEnvoi" | "montantRapproche"> }
+  | { type: "deciderQuitus"; etudiantId: string; valide: boolean; motif?: string }
+  | { type: "delivrerAttestation"; etudiantId: string; annee: string; auteur: string }
+  | { type: "enregistrerPasseport"; passeport: Passeport }
+  | { type: "envoyerPasseport"; passeportId: string; auteur: string }
+  | { type: "deciderRetenue"; passeportId: string; retenue: number; motif?: string; auteur: string }
   | { type: "validerPaiement"; paiementId: string }
   | { type: "remettreCles"; demandeId: string; edl: Omit<EtatDesLieux, "id" | "type" | "date">; auteur: string }
-  | { type: "sortie"; chambreId: string; etudiantId: string; edl: Omit<EtatDesLieux, "id" | "type" | "date" | "chambreId" | "etudiantId"> }
   | { type: "basculerMaintenance"; chambreId: string };
 
 function ajouterHistorique(d: Demande, action: string, auteur: string): Demande {
@@ -82,8 +99,9 @@ function reducer(etat: EtatApplication, action: Action): EtatApplication {
           semestre: SEMESTRE_COURANT,
           montant: TARIFS.loyer[chambre.type],
           statut: "en_attente" as const,
+          echeance: ajouterJours(aujourdhui(), 30),
         },
-        ...(demande.reprise
+        ...(!demande.avecCaution
           ? []
           : [
               {
@@ -115,8 +133,8 @@ function reducer(etat: EtatApplication, action: Action): EtatApplication {
       };
     }
     case "deposer": {
-      const numero = etat.demandes.length + 1;
-      const id = `DEM-2026-${String(numero).padStart(3, "0")}`;
+      const numero = 145 + etat.demandes.length;
+      const id = `DEM-2026-${String(numero).padStart(4, "0")}`;
       const etu = etat.etudiants.find((e) => e.id === action.etudiantId);
       return {
         ...etat,
@@ -125,6 +143,8 @@ function reducer(etat: EtatApplication, action: Action): EtatApplication {
           {
             id,
             etudiantId: action.etudiantId,
+            annee: action.annee,
+            avecCaution: action.avecCaution,
             typeSouhaite: action.typeSouhaite,
             dateDepot: aujourdhui(),
             reprise: action.reprise,
@@ -132,7 +152,7 @@ function reducer(etat: EtatApplication, action: Action): EtatApplication {
             commentaire: action.commentaire,
             pieces: { autorisationAcces: !!etu?.autorisationAcces, copiePaiement: etu?.quitus === "valide" },
             statut: "soumise",
-            historique: [{ date: aujourdhui(), action: action.reprise ? "Demande déposée (reprise)" : "Demande déposée", auteur: action.auteur }],
+            historique: [{ date: aujourdhui(), action: action.reprise ? "Demande déposée (renouvellement)" : "Demande déposée", auteur: action.auteur }],
           },
         ],
       };
@@ -140,12 +160,29 @@ function reducer(etat: EtatApplication, action: Action): EtatApplication {
     case "soumettreQuitus":
       return {
         ...etat,
-        etudiants: etat.etudiants.map((e) => (e.id === action.etudiantId ? { ...e, quitus: "soumis", quitusReference: action.reference } : e)),
+        etudiants: etat.etudiants.map((e) =>
+          e.id === action.etudiantId
+            ? {
+                ...e,
+                quitus: "soumis",
+                // Démo : le relevé bancaire retrouve le montant déclaré. À remplacer par le rapprochement réel.
+                quitusInfo: { ...action.info, dateEnvoi: aujourdhui(), montantRapproche: action.info.montantDeclare },
+              }
+            : e,
+        ),
       };
     case "deciderQuitus":
       return {
         ...etat,
-        etudiants: etat.etudiants.map((e) => (e.id === action.etudiantId ? { ...e, quitus: action.valide ? "valide" : "rejete" } : e)),
+        etudiants: etat.etudiants.map((e) =>
+          e.id === action.etudiantId
+            ? {
+                ...e,
+                quitus: action.valide ? "valide" : "rejete",
+                quitusInfo: e.quitusInfo && { ...e.quitusInfo, motif: action.valide ? undefined : action.motif, dateDecision: aujourdhui() },
+              }
+            : e,
+        ),
         demandes: etat.demandes.map((d) =>
           d.etudiantId === action.etudiantId && action.valide ? { ...d, pieces: { ...d.pieces, copiePaiement: true } } : d,
         ),
@@ -171,16 +208,64 @@ function reducer(etat: EtatApplication, action: Action): EtatApplication {
         etatsDesLieux: [...etat.etatsDesLieux, { ...action.edl, id: `EDL-${Date.now()}`, type: "entree", date: aujourdhui() }],
       };
     }
-    case "sortie":
+    case "delivrerAttestation": {
+      const numero = `ATT-${action.annee.slice(0, 4)}-${String(etat.attestations.length + 1).padStart(4, "0")}`;
+      const att: Attestation = { id: numero, etudiantId: action.etudiantId, annee: action.annee, date: aujourdhui(), auteur: action.auteur };
+      return { ...etat, attestations: [...etat.attestations, att] };
+    }
+    case "enregistrerPasseport": {
+      const existe = etat.passeports.some((p) => p.id === action.passeport.id);
       return {
         ...etat,
-        chambres: etat.chambres.map((c) =>
-          c.id === action.chambreId ? { ...c, occupants: c.occupants.filter((o) => o !== action.etudiantId) } : c,
-        ),
+        passeports: existe ? etat.passeports.map((p) => (p.id === action.passeport.id ? action.passeport : p)) : [...etat.passeports, action.passeport],
+      };
+    }
+    case "envoyerPasseport": {
+      const p = etat.passeports.find((x) => x.id === action.passeportId);
+      if (!p || p.constats.some((c) => c.statut === "A_VERIFIER")) return etat;
+      return {
+        ...etat,
+        // La sortie libère la place ; l'état des lieux de sortie est consigné.
+        chambres: etat.chambres.map((c) => (c.id === p.chambreId ? { ...c, occupants: c.occupants.filter((o) => o !== p.etudiantId) } : c)),
         etatsDesLieux: [
           ...etat.etatsDesLieux,
-          { ...action.edl, chambreId: action.chambreId, etudiantId: action.etudiantId, id: `EDL-${Date.now()}`, type: "sortie", date: aujourdhui() },
+          {
+            id: `EDL-${Date.now()}`,
+            chambreId: p.chambreId,
+            etudiantId: p.etudiantId,
+            type: "sortie",
+            date: aujourdhui(),
+            etat: p.constats.some((c) => c.statut === "NOUVELLE") ? "degrade" : "bon",
+            observations: `Passeport ${p.id}`,
+          },
         ],
+        passeports: etat.passeports.map((x) =>
+          x.id === p.id
+            ? { ...x, statut: "PROPOSITION", trace: [...x.trace, { date: aujourdhui(), action: "Proposition envoyée à la DSG", auteur: action.auteur }] }
+            : x,
+        ),
+      };
+    }
+    case "deciderRetenue":
+      return {
+        ...etat,
+        passeports: etat.passeports.map((p) =>
+          p.id === action.passeportId
+            ? {
+                ...p,
+                statut: "VALIDEE",
+                decision: { retenue: action.retenue, motif: action.motif, auteur: action.auteur, date: aujourdhui() },
+                trace: [
+                  ...p.trace,
+                  {
+                    date: aujourdhui(),
+                    action: `Retenue validée : ${action.retenue.toLocaleString("fr-FR")} FCFA${action.motif ? ` (motif : ${action.motif})` : ""}`,
+                    auteur: action.auteur,
+                  },
+                ],
+              }
+            : p,
+        ),
       };
     case "basculerMaintenance":
       return {
