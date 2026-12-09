@@ -1,0 +1,83 @@
+INSTALLATION DE RESIGEST
+=======================
+
+Ce dépôt ne contient pas les dépendances (backend/.venv, frontend/node_modules,
+base de données de démonstration). Suivez les étapes ci-dessous pour tout réinstaller
+et lancer l'application.
+
+PRÉREQUIS
+---------
+- Python 3.12 ou plus récent (testé sous 3.13)
+- Node.js 20 ou plus récent (testé sous 25)
+- Git
+
+MÉTHODE 1 — SCRIPT AUTOMATIQUE (recommandée)
+---------------------------------------------
+Dans PowerShell, à la racine du dépôt :
+
+    .\lancer_demo.ps1
+
+Le script fait tout automatiquement :
+  1. crée l'environnement Python backend\.venv s'il n'existe pas et installe
+     backend\requirements.txt ;
+  2. crée la base SQLite de démonstration (backend\resigest_demo.db) et son jeu
+     de données fictif (backend\scripts\seed_demo.py) ;
+  3. installe les dépendances du frontend (npm ci) si node_modules est absent ;
+  4. ouvre deux fenêtres : l'API (http://127.0.0.1:8000) et le frontend
+     (http://localhost:3000).
+
+Options utiles :
+    .\lancer_demo.ps1 -Reinitialiser    # repart de la base fictive initiale
+    .\lancer_demo.ps1 -PreparerSeulement  # prépare sans démarrer les serveurs
+
+MÉTHODE 2 — MANUELLE
+--------------------
+Backend (terminal 1) :
+
+    cd backend
+    python -m venv .venv
+    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+    $env:DATABASE_URL = "sqlite:///./resigest_demo.db"
+    .\.venv\Scripts\python.exe -m scripts.seed_demo
+    .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+Frontend (terminal 2) :
+
+    cd frontend
+    npm ci
+    $env:RESIGEST_API_URL = "http://127.0.0.1:8000"
+    $env:PORT = "3000"
+    npm run dev
+
+Puis ouvrir http://localhost:3000 (documentation de l'API : http://127.0.0.1:8000/docs).
+
+COMPTES DU JEU DE DÉMONSTRATION
+-------------------------------
+Mot de passe commun : Password123!
+  - gestion    : gestionnaire DSG
+  - compta     : comptable
+  - concierge  : concierge
+  - etudiant1 à etudiant8 : étudiants
+
+MODULE IA (US13, passeport intelligent de chambre)
+--------------------------------------------------
+    cd ia
+    python -m pip install -r requirements.txt
+    python -m passeport_chambre demo                              # démonstration
+    python -m passeport_chambre evaluer --n 40 --graine 5000      # évaluation
+    python -m pytest -q                                           # tests du module
+
+TESTS
+-----
+    # Backend (76 tests) — depuis backend\
+    .\.venv\Scripts\python.exe -m pytest -q
+
+    # Frontend (25 tests Vitest) — depuis frontend\
+    npm test
+
+    # Analyse statique
+    ruff check backend ia
+    cd frontend ; npm run lint
+
+La CI GitHub (.github/workflows/ci.yml) rejoue Ruff, les tests backend et IA avec
+couverture, puis lint + tests + build du frontend à chaque push.
