@@ -11,15 +11,14 @@ import { useEtudiant, useResiGest } from "@/lib/store";
 
 /** Photo du reçu de versement conservée par l'API (protégée, accessible via le jeton). */
 function ApercuPreuve({ uuid }: { uuid: string }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [apercu, setApercu] = useState<{ uuid: string; url: string } | null>(null);
 
   useEffect(() => {
     if (!uuid) return;
     let actif = true;
-    setUrl(null);
     imageAutorisee(`/api/v1/quitus-semestriels/${uuid}/preuve-paiement`)
       .then((u) => {
-        if (actif) setUrl(u);
+        if (actif) setApercu({ uuid, url: u });
       })
       .catch(() => {
         /* image indisponible : le spinner reste affiché */
@@ -31,13 +30,17 @@ function ApercuPreuve({ uuid }: { uuid: string }) {
 
   useEffect(
     () => () => {
-      if (url) URL.revokeObjectURL(url);
+      if (apercu) URL.revokeObjectURL(apercu.url);
     },
-    [url],
+    [apercu],
   );
 
+  const url = apercu && apercu.uuid === uuid ? apercu.url : null;
   if (!url) return <span className="loading loading-spinner loading-sm" />;
-  return <img src={url} alt="Preuve de paiement" className="mt-2 max-h-64 rounded-box border border-base-300" />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- image protégée par jeton (URL d'objet) : next/image ne s'applique pas
+    <img src={url} alt="Preuve de paiement" className="mt-2 max-h-64 rounded-box border border-base-300" />
+  );
 }
 
 /** Quitus de début de semestre (US06, parcours corrigé). */

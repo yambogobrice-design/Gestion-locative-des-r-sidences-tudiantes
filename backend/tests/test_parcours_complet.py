@@ -5,7 +5,10 @@ avec notifications sur le tableau de bord de la DSG."""
 import uuid
 
 from app.models import Notification, Paiement, QuitusSemestriel
-from app.models.enums import StatutDemande, StatutQuitusSemestriel
+from app.models.enums import (
+    Role,  # noqa: E402
+    StatutDemande,
+)
 from tests.utils import (
     ANNEE,
     MDP,
@@ -16,10 +19,7 @@ from tests.utils import (
     creer_demande,
     creer_etudiant,
     creer_utilisateur,
-    headers,
 )
-
-from app.models.enums import Role  # noqa: E402
 
 
 def _notifications(db, utilisateur_id: uuid.UUID) -> list[Notification]:
@@ -193,7 +193,7 @@ def test_preuve_paiement_et_validation_comptable(client, db):
     assert r.headers["content-type"] == "application/pdf"
 
     # Un tiers ne peut pas lire la preuve.
-    autre = creer_etudiant(db, "etudiantq", matricule="2026-2002", sexe="M")
+    creer_etudiant(db, "etudiantq", matricule="2026-2002", sexe="M")
     jeton_autre = _connexion(client, "etudiantq")
     r = client.get(
         f"/api/v1/quitus-semestriels/{quitus_id}/preuve-paiement",
@@ -203,8 +203,8 @@ def test_preuve_paiement_et_validation_comptable(client, db):
 
 
 def test_validation_comptable_refus_sans_motif(client, db):
-    etudiant = creer_etudiant(db, "etudiantr", matricule="2026-3001", sexe="M")
-    compta = creer_utilisateur(db, "comptar", Role.COMPTABLE)
+    creer_etudiant(db, "etudiantr", matricule="2026-3001", sexe="M")
+    creer_utilisateur(db, "comptar", Role.COMPTABLE)
     jeton_etudiant = _connexion(client, "etudiantr")
     jeton_compta = _connexion(client, "comptar")
     db.query(QuitusSemestriel).delete()
@@ -242,7 +242,7 @@ def test_concierge_reception_photos_et_cles(client, db):
     batiment = creer_batiment(db, campus)
     chambre = creer_chambre(db, batiment)
     gestion = creer_utilisateur(db, "gestionc", Role.GESTIONNAIRE_DSG)
-    concierge = creer_utilisateur(db, "conciergec", Role.CONCIERGE, campus=campus)
+    creer_utilisateur(db, "conciergec", Role.CONCIERGE, campus=campus)
     etudiant = creer_etudiant(db, "etudiantc", matricule="2026-4001", sexe="M")
     demande = creer_demande(db, etudiant, campus, statut=StatutDemande.ATTRIBUEE)
     attribution = creer_attribution(db, demande, chambre)
@@ -313,7 +313,7 @@ def test_concierge_reception_photos_et_cles(client, db):
 def test_recherche_demandes_et_etudiants(client, db):
     campus = creer_campus(db)
     _ = creer_batiment(db, campus)
-    gestion = creer_utilisateur(db, "gestionz", Role.GESTIONNAIRE_DSG)
+    creer_utilisateur(db, "gestionz", Role.GESTIONNAIRE_DSG)
     etudiant = creer_etudiant(
         db, "etudiantz", matricule="2026-5001", nom="KABORE", prenom="Awa", sexe="F"
     )

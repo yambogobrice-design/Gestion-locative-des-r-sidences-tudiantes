@@ -36,7 +36,6 @@ import {
   EvenementHistorique,
   Gravite,
   LIBELLES_DEGAT,
-  Notification,
   Paiement,
   Passeport,
   QuitusSemestre,
