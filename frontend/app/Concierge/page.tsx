@@ -140,7 +140,7 @@ function PhotosEntree({ attributionUuid }: { attributionUuid: string }) {
 
   useEffect(() => {
     let annule = false;
-    let apercus: string[] = [];
+    const apercus: string[] = [];
     (async () => {
       try {
         const liste = await appelApi<PhotoEntree[]>(`/attributions/${attributionUuid}/photos-entree`);
@@ -175,6 +175,7 @@ function PhotosEntree({ attributionUuid }: { attributionUuid: string }) {
       {photos.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">
           {photos.map((p) => (
+            // eslint-disable-next-line @next/next/no-img-element -- aperçu d'une image protégée (URL d'objet)
             <img key={p.url} src={p.apercu} className="h-20 w-20 rounded-box border border-base-300 object-cover" alt={p.nom} />
           ))}
         </div>
